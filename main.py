@@ -30,12 +30,13 @@ import aiosqlite
 try:
     from dotenv import load_dotenv
     load_dotenv()
-    # نسخة ظاهرة من الإعدادات (config.env) تُستخدم إن لم يوجد .env المخفي
     load_dotenv(Path(__file__).resolve().parent / "config.env")
 except ImportError:
     pass
 
 import persistence
+import web_panel
+import tg_control
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -62,11 +63,13 @@ from aiogram.types import (
 # =========================
 # الإعدادات الأساسية
 # =========================
-# التوكن يُقرأ من ملف .env (BOT_TOKEN)
-BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+# التوكن: من متغيرات البيئة إن وُجد، وإلا التوكن القديم نفسه
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9008146285:AAGxF23ZbwRbZNJvyNzfaCPtHogYkJDj1Ls").strip()
 SUPER_ADMIN_ID = int(os.getenv("SUPER_ADMIN_ID", "8394163581"))
 
-MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(20 * 1024 * 1024)))
+# مع سيرفر Bot API محلي (TELEGRAM_API_SERVER) يصبح حد الملفات 2GB بدل 20MB
+TELEGRAM_API_SERVER = os.getenv("TELEGRAM_API_SERVER", "").strip()
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str((2000 if TELEGRAM_API_SERVER else 20) * 1024 * 1024)))
 MAX_REQUIREMENTS_BYTES = int(os.getenv("MAX_REQUIREMENTS_BYTES", str(64 * 1024)))
 MAX_LOG_BYTES = int(os.getenv("MAX_LOG_BYTES", str(2 * 1024 * 1024)))
 MAX_ZIP_UNCOMPRESSED = int(os.getenv("MAX_ZIP_UNCOMPRESSED", str(50 * 1024 * 1024)))
@@ -84,11 +87,14 @@ RESTART_WINDOW = 600           # ... خلال هذه المدة (ثانية)
 BUY_OPTIONS = [10, 25, 50, 100, 250]
 
 BASE_DIR = Path(__file__).resolve().parent
-UPLOADS_DIR = BASE_DIR / "uploaded_bots"
-DB_PATH = BASE_DIR / "database.db"
+# مجلد البيانات: على Railway اربط Volume على /data واضبط DATA_DIR=/data حتى لا تضيع الملفات عند كل نشر
+DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR))).resolve()
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+UPLOADS_DIR = DATA_DIR / "uploaded_bots"
+DB_PATH = DATA_DIR / "database.db"
 
 # --- الحفظ الدائم في MongoDB Atlas (اختياري: بدون MONGO_URI يعمل البوت محلياً كما كان) ---
-MONGO_URI = os.getenv("MONGO_URI", "").strip()
+MONGO_URI = os.getenv("MONGO_URI", "mongodb+srv://nshr9018_db_user:Bot2026Pass77@cluster0.2l3t0ob.mongodb.net/").strip()
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "hosting_bot").strip() or "hosting_bot"
 BACKUP_INTERVAL = max(15, int(os.getenv("BACKUP_INTERVAL", "60")))
 _store = None
@@ -98,9 +104,16 @@ TOKEN_RE = re.compile(r"^\d{6,15}:[A-Za-z0-9_-]{20,}$")
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,32}$")
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
+_log_handlers = [logging.StreamHandler()]
+try:
+    from logging.handlers import RotatingFileHandler
+    _log_handlers.append(RotatingFileHandler(DATA_DIR / "host.log", maxBytes=5 * 1024 * 1024, backupCount=2, encoding="utf-8"))
+except OSError:
+    pass
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=_log_handlers,
 )
 
 _running_processes: dict[int, subprocess.Popen] = {}
@@ -332,6 +345,17 @@ async def init_db():
                 "VALUES(?, ?, ?, ?, ?, ?, ?)",
                 ("الباقة العادية", 5, 30, 256, 50, 500, now_iso()),
             )
+        # إصلاح مسارات البوتات إذا تغيّر مكان مجلد البيانات (مثلاً بعد ربط Volume على Railway)
+        up = str(UPLOADS_DIR.resolve())
+        rows = await (await db.execute("SELECT id, file_path FROM bots WHERE file_path IS NOT NULL")).fetchall()
+        for bid, fpath in rows:
+            if fpath.startswith(up + os.sep):
+                continue
+            marker = "/uploaded_bots/"
+            norm = fpath.replace("\\", "/")
+            if marker in norm:
+                new_path = UPLOADS_DIR / norm.split(marker, 1)[1]
+                await db.execute("UPDATE bots SET file_path=? WHERE id=?", (str(new_path), bid))
         await db.commit()
 
 
@@ -1267,6 +1291,7 @@ def user_menu(dev_username: str, admin: bool = False):
         [("🔵 بوتاتي المرفوعة", "user_my_bots"), ("🎁 الهدية اليومية", "user_daily")],
         [("ℹ️ معلومات الحساب", "user_profile"), ("👥 نظام الإحالة", "user_referral")],
         [("🟢 شحن النقاط", "user_buy_points")],
+        [("🌐 لوحة التحكم (المتصفح)", "web_panel")],
     ]
     if dev_username:
         rows.append([("🔴 تواصل مع المطور", f"https://t.me/{dev_username}")])
@@ -1342,7 +1367,7 @@ def bot_manage_kb(record):
         rows.append([("🟢 تشغيل البوت", f"bot_start:{i}")])
     if s in ACTIVE_STATUSES:
         rows.append([("✏️ تعديل الكود", f"bot_edit_code:{i}"), ("📦 تعديل المكتبات", f"bot_edit_req:{i}")])
-        rows.append([("📄 سجل الأخطاء", f"bot_log:{i}")])
+        rows.append([("📄 سجل الأخطاء", f"bot_log:{i}"), ("🌐 إدارة من المتصفح", "web_panel")])
     if s in ACTIVE_STATUSES or s == "expired":
         rows.append([("♻️ تجديد الاشتراك", f"bot_renew:{i}")])
     rows.append([("🗑 حذف نهائي", f"bot_delete:{i}")])
@@ -2253,6 +2278,34 @@ async def redeem_note(code: str, uid: int) -> str:
     }.get(status, "")
 
 
+def panel_link_payload(uid: int):
+    link = web_panel.make_login_link(uid)
+    text = (
+        "🌐 <b>لوحة التحكم عبر المتصفح</b>\n\n"
+        "منها تقدر: تعدّل ملفات بوتك بمحرر أكواد، ترفع ملفات كبيرة (مئات الميغابايت)، "
+        "تشوف السجل مباشرة، تثبّت مكتبات، وتشغّل/توقف بوتاتك.\n\n"
+        "⏳ الرابط صالح لمدة 15 دقيقة ولمرة واحدة فقط — لا تشاركه مع أحد."
+    )
+    if link.startswith("https://"):
+        return text, kb([[("🚀 فتح لوحة التحكم", link)], [("🔙 القائمة الرئيسية", "user_menu")]])
+    return text + f"\n\n<code>{esc(link)}</code>", back_user()
+
+
+@user_router.message(Command("panel"))
+async def panel_cmd(message: Message, state: FSMContext):
+    await state.clear()
+    text, markup = panel_link_payload(message.from_user.id)
+    await message.answer(text, reply_markup=markup)
+
+
+@user_router.callback_query(F.data == "web_panel")
+async def panel_cb(callback: CallbackQuery, state: FSMContext):
+    await state.clear()
+    text, markup = panel_link_payload(callback.from_user.id)
+    await callback.answer()
+    await callback.message.answer(text, reply_markup=markup)
+
+
 @user_router.message(CommandStart())
 async def start_cmd(message: Message, state: FSMContext):
     await state.clear()
@@ -2987,7 +3040,7 @@ async def stale_callback(callback: CallbackQuery):
 # الحفظ الدائم في MongoDB
 # =========================
 async def _run_sync_up() -> dict:
-    return await asyncio.to_thread(persistence.sync_up, _store, BASE_DIR, DB_PATH, UPLOADS_DIR)
+    return await asyncio.to_thread(persistence.sync_up, _store, DATA_DIR, DB_PATH, UPLOADS_DIR)
 
 
 async def backup_now() -> dict | None:
@@ -3062,7 +3115,7 @@ async def main():
     if MONGO_URI:
         try:
             _store = await asyncio.to_thread(persistence.MongoStore, MONGO_URI, MONGO_DB_NAME)
-            rep_ = await asyncio.to_thread(persistence.sync_down, _store, BASE_DIR, DB_PATH, UPLOADS_DIR)
+            rep_ = await asyncio.to_thread(persistence.sync_down, _store, DATA_DIR, DB_PATH, UPLOADS_DIR)
             logging.info("☁️ MongoDB متصل. استرجاع: %s", rep_)
         except Exception:
             _store = None
@@ -3073,8 +3126,15 @@ async def main():
     else:
         logging.warning("⚠️ MONGO_URI غير مضبوط: البيانات محلية فقط وقد تضيع عند إعادة تشغيل الاستضافة.")
     await init_db()
+    session = None
+    if TELEGRAM_API_SERVER:
+        from aiogram.client.session.aiohttp import AiohttpSession
+        from aiogram.client.telegram import TelegramAPIServer
+        session = AiohttpSession(api=TelegramAPIServer.from_base(TELEGRAM_API_SERVER, is_local=True))
+        logging.info("📡 استخدام سيرفر Bot API محلي: %s (حد الملفات 2GB)", TELEGRAM_API_SERVER)
     bot = Bot(
         token=BOT_TOKEN,
+        session=session,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML, link_preview_is_disabled=True),
     )
     dp = Dispatcher()
@@ -3082,6 +3142,8 @@ async def main():
     mw = AccessMiddleware()
     dp.message.outer_middleware(mw)
     dp.callback_query.outer_middleware(mw)
+    # أوامر التحكم الكامل تأتي أولاً حتى تعمل في أي حالة
+    dp.include_router(tg_control.setup(sys.modules[__name__], dp))
     dp.include_router(admin_router)
     dp.include_router(user_router)
     dp.errors.register(on_error)
@@ -3102,6 +3164,14 @@ async def main():
     if _store is not None:
         tasks.append(asyncio.create_task(backup_worker()))
         schedule_backup()
+    # لوحة التحكم عبر المتصفح (تعمل على المنفذ PORT الذي تعطيه Railway)
+    web_runner = None
+    if os.getenv("WEB_PANEL", "1") != "0":
+        try:
+            web_runner = await web_panel.start(sys.modules[__name__], bot)
+        except Exception:
+            logging.exception("❌ تعذر تشغيل لوحة التحكم عبر المتصفح")
+    await tg_control.on_startup(bot)
     # لا نحذف التحديثات المعلقة حتى لا تضيع مدفوعات لم تُعالج
     await bot.delete_webhook(drop_pending_updates=False)
     try:
@@ -3109,6 +3179,8 @@ async def main():
     finally:
         for t in tasks:
             t.cancel()
+        if web_runner is not None:
+            await web_runner.cleanup()
         await on_shutdown()
         if _store is not None:
             try:
@@ -3124,3 +3196,8 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         pass
+    if tg_control.REBOOT:
+        # إعادة تشغيل الاستضافة من داخل البوت (/reboot) — تُطبق تحديثات /update
+        boot = BASE_DIR / "boot.py"
+        target = boot if boot.exists() else BASE_DIR / "main.py"
+        os.execv(sys.executable, [sys.executable, str(target)])
