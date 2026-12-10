@@ -162,6 +162,14 @@ def valid_main_file(name: str) -> bool:
     return name == safe_filename(name)
 
 
+def fmt_mb(mb) -> str:
+    """عرض الحجم: 0 = بدون حد."""
+    mb = int(mb or 0)
+    if mb <= 0:
+        return "♾️ بدون حد"
+    return f"{mb // 1024}GB" if mb >= 1024 and mb % 1024 == 0 else (f"{mb / 1024:.1f}GB" if mb >= 1024 else f"{mb}MB")
+
+
 def esc(value) -> str:
     return html.escape(str(value if value is not None else ""), quote=False)
 
@@ -815,6 +823,11 @@ def build_env(root: Path, token: str | None = None) -> dict:
         "HOME": str(root),
         "LANG": "C.UTF-8",
         "PYTHONUNBUFFERED": "1",
+        # دعم المتصفحات لبوتات المستخدمين (Selenium / Playwright)
+        "PLAYWRIGHT_BROWSERS_PATH": str(DATA_DIR / "ms-playwright"),
+        "SE_CACHE_PATH": str(DATA_DIR / "selenium-cache"),
+        "CHROME_BIN": shutil.which("chromium") or "/usr/bin/chromium",
+        "CHROMEDRIVER_PATH": shutil.which("chromedriver") or "/usr/bin/chromedriver",
     }
     if os.name == "nt":
         for k in ("SYSTEMROOT", "TEMP", "TMP", "COMSPEC", "PATHEXT"):
@@ -973,7 +986,33 @@ async def ensure_environment(root: Path, run_dir: Path, log_path: Path) -> Path:
                 raise RuntimeError("فشل تثبيت المكتبات من requirements.txt، راجع سجل الأخطاء.")
 
     await auto_install_missing(python_bin, run_dir, log_path, env)
+    await ensure_browsers(python_bin, log_path, env)
     return python_bin
+
+
+async def ensure_browsers(python_bin: Path, log_path: Path, env: dict):
+    """إذا كان البوت يستخدم Playwright: تنزيل متصفح Chromium المناسب لنسخته (مرة واحدة ومشترك بين كل البوتات)."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            str(python_bin), "-c", "import importlib.metadata as m; print(m.version('playwright'))",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=env,
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), 60)
+        version = out.decode().strip()
+    except Exception:
+        return
+    if proc.returncode != 0 or not version:
+        return
+    shared = Path(env["PLAYWRIGHT_BROWSERS_PATH"])
+    marker = shared / f".installed_{version}"
+    if marker.exists():
+        return
+    shared.mkdir(parents=True, exist_ok=True)
+    append_log(log_path, f"[System] تنزيل متصفح Chromium لـ Playwright {version} (مرة واحدة فقط)...")
+    rc = await run_logged([str(python_bin), "-m", "playwright", "install", "chromium"], log_path, 900, env)
+    if rc == 0:
+        marker.write_text("ok")
+        append_log(log_path, "[System] ✅ المتصفح جاهز")
 
 
 async def install_from_log_errors(record):
@@ -1079,9 +1118,10 @@ def _limits_preexec(ram_mb: int, disk_mb: int):
         try:
             import resource
             resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-            fsize = max(int(disk_mb), 50) * 1024 * 1024
-            resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
-            if ENFORCE_MEMORY_LIMIT:
+            if int(disk_mb or 0) > 0:
+                fsize = max(int(disk_mb), 50) * 1024 * 1024
+                resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
+            if ENFORCE_MEMORY_LIMIT and int(ram_mb or 0) > 0:
                 mem = max(int(ram_mb), 128) * 3 * 1024 * 1024
                 resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
         except Exception:
@@ -1329,7 +1369,7 @@ async def admin_menu_markup():
 
 def package_select(packages):
     rows = [
-        [(f"📦 {p['name']} | 💰 {p['price_points']} نقطة | ⏳ {p['duration_days']} يوم", f"select_package:{p['id']}")]
+        [(f"📦 {p['name']} | 💰 {p['price_points']} نقطة | ⏳ {p['duration_days']} يوم | 💾 {fmt_mb(p['disk_mb'])}", f"select_package:{p['id']}")]
         for p in packages
     ]
     rows.append([("🔙 رجوع", "user_menu")])
@@ -1387,7 +1427,7 @@ def bot_panel_text(record, note: str = "") -> str:
             lines.append(f"⏳ المتبقي: {left.days} يوم و {left.seconds // 3600} ساعة")
         else:
             lines.append("⌛ الاشتراك منتهي")
-    lines.append(f"📊 الموارد: RAM {record['ram_mb']}MB | CPU {record['cpu_percent']}% | قرص {record['disk_mb']}MB")
+    lines.append(f"📊 الموارد: RAM {record['ram_mb']}MB | CPU {record['cpu_percent']}% | قرص {fmt_mb(record['disk_mb'])}")
     if note:
         lines.append("\n" + note)
     return "\n".join(lines)
@@ -1402,7 +1442,7 @@ def approval_kb(bot_id):
 
 def package_admin_kb(packages):
     rows = [
-        [(f"📦 {p['name']} ({p['price_points']} نقطة - {p['duration_days']} يوم)", f"package_view:{p['id']}")]
+        [(f"📦 {p['name']} ({p['price_points']} نقطة - {p['duration_days']} يوم - 💾 {fmt_mb(p['disk_mb'])})", f"package_view:{p['id']}")]
         for p in packages
     ]
     rows.append([("➕ إضافة باقة جديدة", "admin_add_package")])
@@ -1945,21 +1985,102 @@ async def admin_pkg_days(message: Message, state: FSMContext):
         await message.answer("⚠️ أدخل رقماً صحيحاً أكبر من صفر.")
         return
     await state.update_data(days=value)
-    await state.set_state(AdminStates.waiting_package_limits)
-    await message.answer("📊 أرسل موارد الباقة (RAM CPU DISK) مفصولة بمسافات:\nمثال: <code>256 50 500</code>")
+    await state.set_state(None)  # نُبقي البيانات، والاختيار يكمل بالأزرار
+    await message.answer("🧠 اختر حد الرام (RAM) للباقة:", reply_markup=pkg_choice_kb("ram", RAM_CHOICES))
+
+
+RAM_CHOICES = [256, 512, 1024, 2048, 4096, 8192, 0]
+CPU_CHOICES = [25, 50, 100, 200, 400, 0]
+DISK_CHOICES = [500, 1024, 2048, 5120, 10240, 20480, 51200, 102400, 0]
+
+
+def pkg_choice_kb(kind: str, values, prefix: str = "pkgnew"):
+    label = (lambda v: "♾️ بدون حد" if v == 0 else f"{v}%") if kind == "cpu" else fmt_mb
+    btns = [(label(v), f"{prefix}_{kind}:{v}") for v in values]
+    rows = [btns[i:i + 3] for i in range(0, len(btns), 3)]
+    if kind == "disk":
+        rows.append([("✏️ رقم مخصص (MB)", f"{prefix}_{kind}:custom")])
+    rows.append([("❌ إلغاء", "admin_packages")])
+    return kb(rows)
+
+
+@admin_router.callback_query(F.data.startswith("pkgnew_ram:"))
+async def admin_pkg_ram(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    if "days" not in data:
+        await callback.answer("⚠️ ابدأ من جديد: إضافة باقة", show_alert=True)
+        return
+    await state.update_data(ram=int(callback.data.split(":")[1]))
+    await safe_edit(callback, "⚙️ اختر حد المعالج (CPU) للباقة:", pkg_choice_kb("cpu", CPU_CHOICES))
+
+
+@admin_router.callback_query(F.data.startswith("pkgnew_cpu:"))
+async def admin_pkg_cpu(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    if "ram" not in data:
+        await callback.answer("⚠️ ابدأ من جديد: إضافة باقة", show_alert=True)
+        return
+    await state.update_data(cpu=int(callback.data.split(":")[1]))
+    await safe_edit(
+        callback,
+        "💾 اختر <b>الحجم الأقصى</b> للباقة (مساحة ملفات البوت وأكبر ملف يمكن رفعه):",
+        pkg_choice_kb("disk", DISK_CHOICES),
+    )
+
+
+async def _finish_package(state: FSMContext, disk: int):
+    data = await state.get_data()
+    await create_package(data["name"], data["price"], data["days"], data["ram"], data["cpu"] or 100, disk)
+    await state.clear()
+    return (
+        f"✅ تمت إضافة الباقة <b>{esc(data['name'])}</b>\n"
+        f"💰 {data['price']} نقطة · ⏳ {data['days']} يوم\n"
+        f"🧠 RAM {fmt_mb(data['ram'])} · ⚙️ CPU {'بدون حد' if not data['cpu'] else str(data['cpu']) + '%'} · 💾 {fmt_mb(disk)}"
+    )
+
+
+@admin_router.callback_query(F.data.startswith("pkgnew_disk:"))
+async def admin_pkg_disk(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    if "cpu" not in data:
+        await callback.answer("⚠️ ابدأ من جديد: إضافة باقة", show_alert=True)
+        return
+    value = callback.data.split(":")[1]
+    if value == "custom":
+        await state.set_state(AdminStates.waiting_package_limits)
+        await safe_edit(callback, "✏️ أرسل الحجم الأقصى بالميغابايت (مثال: <code>3072</code> = 3GB، أو <code>0</code> بدون حد):", back_admin())
+        return
+    text = await _finish_package(state, int(value))
+    await safe_edit(callback, text, await admin_menu_markup())
 
 
 @admin_router.message(AdminStates.waiting_package_limits, F.text)
 async def admin_pkg_limits(message: Message, state: FSMContext):
-    parts = message.text.split()
-    if len(parts) != 3 or not all(x.isdigit() and int(x) > 0 for x in parts):
-        await message.answer("⚠️ صيغة غير صحيحة. أرسل 3 أرقام أكبر من صفر.")
-        return
-    ram, cpu, disk = map(int, parts)
     data = await state.get_data()
-    await create_package(data["name"], data["price"], data["days"], ram, cpu, disk)
-    await state.clear()
-    await message.answer("✅ تمت إضافة الباقة بنجاح.", reply_markup=await admin_menu_markup())
+    raw = message.text.strip()
+    pkg_id = data.get("edit_pkg_disk")
+    if not raw.isdigit():
+        await message.answer("⚠️ أرسل رقماً بالميغابايت (0 = بدون حد).")
+        return
+    if pkg_id:
+        await set_package_disk(pkg_id, int(raw))
+        await state.clear()
+        await message.answer(f"✅ الحجم الأقصى للباقة الآن: {fmt_mb(int(raw))}", reply_markup=await admin_menu_markup())
+        return
+    if "cpu" not in data:
+        await state.clear()
+        await message.answer("⚠️ ابدأ من جديد: إضافة باقة", reply_markup=await admin_menu_markup())
+        return
+    await message.answer(await _finish_package(state, int(raw)), reply_markup=await admin_menu_markup())
+
+
+async def set_package_disk(pid: int, disk: int, apply_bots: bool = False):
+    async with connect() as db:
+        await db.execute("UPDATE packages SET disk_mb=? WHERE id=?", (disk, pid))
+        if apply_bots:
+            await db.execute("UPDATE bots SET disk_mb=? WHERE package_id=?", (disk, pid))
+        await db.commit()
+    schedule_backup()
 
 
 @admin_router.callback_query(F.data.startswith("package_view:"))
@@ -1972,8 +2093,53 @@ async def package_view(callback: CallbackQuery):
     await safe_edit(
         callback,
         f"📦 <b>{esc(pkg['name'])}</b>\nالسعر: {pkg['price_points']} نقطة | المدة: {pkg['duration_days']} يوم\n"
-        f"RAM {pkg['ram_mb']}MB | CPU {pkg['cpu_percent']}% | قرص {pkg['disk_mb']}MB",
-        kb([[("🗑 حذف الباقة", f"package_delete:{pid}")], [("🔙 رجوع", "admin_packages")]]),
+        f"RAM {fmt_mb(pkg['ram_mb'])} | CPU {pkg['cpu_percent']}% | 💾 الحجم الأقصى: {fmt_mb(pkg['disk_mb'])}",
+        kb([
+            [("💾 تغيير الحجم الأقصى", f"pkgdisk:{pid}")],
+            [("🗑 حذف الباقة", f"package_delete:{pid}")],
+            [("🔙 رجوع", "admin_packages")],
+        ]),
+    )
+
+
+@admin_router.callback_query(F.data.startswith("pkgdisk:"))
+async def package_disk_menu(callback: CallbackQuery, state: FSMContext):
+    pid = cb_id(callback)
+    await state.update_data(edit_pkg_disk=pid)
+    rows = [[(fmt_mb(v), f"pkgdiskset:{pid}:{v}") for v in DISK_CHOICES[i:i + 3]] for i in range(0, len(DISK_CHOICES), 3)]
+    rows.append([("✏️ رقم مخصص (MB)", f"pkgdiskcustom:{pid}")])
+    rows.append([("🔙 رجوع", f"package_view:{pid}")])
+    await safe_edit(callback, "💾 اختر الحجم الأقصى الجديد للباقة:", kb(rows))
+
+
+@admin_router.callback_query(F.data.startswith("pkgdiskcustom:"))
+async def package_disk_custom(callback: CallbackQuery, state: FSMContext):
+    pid = cb_id(callback)
+    await state.set_state(AdminStates.waiting_package_limits)
+    await state.update_data(edit_pkg_disk=pid)
+    await safe_edit(callback, "✏️ أرسل الحجم بالميغابايت (0 = بدون حد):", back_admin())
+
+
+@admin_router.callback_query(F.data.startswith("pkgdiskset:"))
+async def package_disk_set(callback: CallbackQuery):
+    _, pid, disk = callback.data.split(":")
+    pid, disk = int(pid), int(disk)
+    await set_package_disk(pid, disk)
+    await safe_edit(
+        callback,
+        f"✅ الحجم الأقصى للباقة الآن: {fmt_mb(disk)}\n\nهل تريد تطبيقه أيضاً على البوتات الحالية المشتركة بهذه الباقة؟",
+        kb([[("✅ نعم، طبّقه عليها", f"pkgdiskapply:{pid}:{disk}")], [("🔙 لا، رجوع", f"package_view:{pid}")]]),
+    )
+
+
+@admin_router.callback_query(F.data.startswith("pkgdiskapply:"))
+async def package_disk_apply(callback: CallbackQuery):
+    _, pid, disk = callback.data.split(":")
+    await set_package_disk(int(pid), int(disk), apply_bots=True)
+    await safe_edit(
+        callback,
+        f"✅ تم تطبيق الحجم {fmt_mb(int(disk))} على الباقة وكل البوتات المشتركة بها.",
+        kb([[("🔙 رجوع للباقة", f"package_view:{pid}")]]),
     )
 
 
@@ -2866,7 +3032,7 @@ async def user_bot_token(message: Message, state: FSMContext):
     data = await state.get_data()
     if data.get("upload_type") == "zip":
         await state.set_state(UserStates.waiting_zip_file)
-        await message.answer("📦 أرسل الآن الملف المضغوط (.zip):")
+        await message.answer("📦 أرسل الآن الملف المضغوط (.zip):\n💡 إذا كان كبيراً (أكثر من 20MB) أرسل <b>رابطاً مباشراً</b> له بدل الملف.")
     else:
         await state.set_state(UserStates.waiting_main_filename)
         await message.answer("📄 أرسل اسم ملف التشغيل الرئيسي (مثال: <code>main.py</code>):")
@@ -2987,23 +3153,33 @@ def find_main_py(folder: Path) -> Path | None:
     return cands[0][3]
 
 
-@user_router.message(UserStates.waiting_zip_file, F.document)
-async def user_zip_file_doc(message: Message, state: FSMContext, bot: Bot):
-    doc = message.document
-    file_name = doc.file_name or ""
-    if not file_name.lower().endswith(".zip"):
-        await message.answer("⚠️ يرجى إرسال ملف مضغوط يمتلك اللاحقة <code>.zip</code> فقط.")
-        return
-    if (doc.file_size or 0) > MAX_UPLOAD_BYTES:
-        await message.answer("⚠️ حجم الملف يتجاوز الحد المسموح.")
-        return
-    data = await state.get_data()
-    folder = UPLOADS_DIR / uuid.uuid4().hex
-    folder.mkdir(parents=True, exist_ok=True)
-    zip_path = folder / "bot.zip"
+def pkg_limit_bytes(pkg) -> int | None:
+    """حد الباقة بالبايت، أو None إذا كانت بدون حد."""
+    mb = int(pkg["disk_mb"] or 0) if pkg else 0
+    return mb * 1024 * 1024 if mb > 0 else None
+
+
+def big_file_kb(uid: int):
+    link = web_panel.make_login_link(uid)
+    rows = []
+    if link.startswith("https://"):
+        rows.append([("🌐 ارفع الملف من المتصفح (بدون حد)", link)])
+    rows.append([("🔙 العودة للقائمة الرئيسية", "user_menu")])
+    return kb(rows)
+
+
+async def process_uploaded_zip(message: Message, state: FSMContext, bot: Bot, folder: Path,
+                               zip_path: Path, file_name: str, data: dict, admin: bool):
     try:
-        await bot.download(doc, destination=str(zip_path))
-        await asyncio.to_thread(safe_extract_zip, zip_path, folder)
+        limit = None if admin else pkg_limit_bytes(data.get("pkg"))
+        _, total = await asyncio.to_thread(web_panel.zip_info, zip_path)
+        if limit is not None and total > limit:
+            raise ValueError(
+                f"حجم الملفات بعد فك الضغط ({fmt_mb(total // (1024 * 1024))}) أكبر من مساحة الباقة "
+                f"({fmt_mb(data['pkg']['disk_mb'])}). اختر باقة أكبر."
+            )
+        note = await message.answer(f"📦 جاري فك الضغط ({fmt_mb(max(1, total // (1024 * 1024)))})...")
+        await asyncio.to_thread(web_panel.extract_zip, zip_path, folder, limit)
         zip_path.unlink(missing_ok=True)
         main_py = find_main_py(folder)
         if not main_py:
@@ -3012,6 +3188,10 @@ async def user_zip_file_doc(message: Message, state: FSMContext, bot: Bot):
             ast.parse(main_py.read_text(encoding="utf-8", errors="replace"))
         except SyntaxError as exc:
             raise ValueError(f"الملف {main_py.name} يحتوي خطأ برمجياً في السطر {exc.lineno}: {exc.msg}")
+        try:
+            await note.delete()
+        except Exception:
+            pass
         if await finalize_upload(message, state, bot, folder, main_py, file_name, data):
             await message.answer(
                 f"✅ تم رفع وفك الملف المضغوط بنجاح.\n📄 ملف التشغيل: <code>{esc(main_py.relative_to(folder).as_posix())}</code>\n"
@@ -3021,9 +3201,93 @@ async def user_zip_file_doc(message: Message, state: FSMContext, bot: Bot):
     except zipfile.BadZipFile:
         shutil.rmtree(folder, ignore_errors=True)
         await message.answer("❌ الملف المضغوط تالف أو غير صالح.", reply_markup=back_user())
+    except web_panel.ApiError as exc:
+        shutil.rmtree(folder, ignore_errors=True)
+        await message.answer(f"❌ {esc(exc.message)}", reply_markup=back_user())
     except Exception as exc:
         shutil.rmtree(folder, ignore_errors=True)
         await message.answer(f"❌ حدث خطأ أثناء فك الملف المضغوط: {esc(exc)}", reply_markup=back_user())
+
+
+@user_router.message(UserStates.waiting_zip_file, F.document)
+async def user_zip_file_doc(message: Message, state: FSMContext, bot: Bot):
+    doc = message.document
+    file_name = doc.file_name or ""
+    if not file_name.lower().endswith(".zip"):
+        await message.answer("⚠️ يرجى إرسال ملف مضغوط يمتلك اللاحقة <code>.zip</code> فقط.")
+        return
+    data = await state.get_data()
+    admin = await is_admin(message.from_user.id)
+    size = doc.file_size or 0
+    limit = None if admin else pkg_limit_bytes(data.get("pkg"))
+    if limit is not None and size > limit:
+        await message.answer(
+            f"⚠️ الملف ({fmt_mb(size // (1024 * 1024))}) أكبر من مساحة الباقة ({fmt_mb(data['pkg']['disk_mb'])}).\n"
+            "اختر باقة أكبر من /start.",
+            reply_markup=back_user(),
+        )
+        return
+    if size > tg_control.TG_DOWNLOAD_LIMIT:
+        await message.answer(
+            f"📦 الملف كبير ({fmt_mb(size // (1024 * 1024))}) وتيليجرام لا يسمح للبوتات باستلام ملفات أكبر من "
+            f"{fmt_mb(tg_control.TG_DOWNLOAD_LIMIT // (1024 * 1024))}.\n\n"
+            "✅ <b>الحل — اختر طريقة:</b>\n"
+            "1️⃣ أرسل هنا <b>رابطاً مباشراً</b> للملف (يبدأ بـ https) وسأنزله أنا مباشرة.\n"
+            "2️⃣ أو اضغط الزر لرفعه من المتصفح بدون أي حد.\n\n"
+            "💡 للحصول على رابط مباشر: ارفع الملف على موقع مثل catbox.moe أو tmpfiles.org وانسخ رابط التحميل.",
+            reply_markup=big_file_kb(message.from_user.id),
+        )
+        return
+    folder = UPLOADS_DIR / uuid.uuid4().hex
+    folder.mkdir(parents=True, exist_ok=True)
+    zip_path = folder / "bot.zip"
+    try:
+        await bot.download(doc, destination=str(zip_path), timeout=3600)
+    except Exception as exc:
+        shutil.rmtree(folder, ignore_errors=True)
+        await message.answer(f"❌ تعذر استلام الملف: {esc(exc)}", reply_markup=back_user())
+        return
+    await process_uploaded_zip(message, state, bot, folder, zip_path, file_name, data, admin)
+
+
+@user_router.message(UserStates.waiting_zip_file, F.text.regexp(r"^https?://"))
+async def user_zip_file_url(message: Message, state: FSMContext, bot: Bot):
+    data = await state.get_data()
+    admin = await is_admin(message.from_user.id)
+    limit = None if admin else pkg_limit_bytes(data.get("pkg"))
+    folder = UPLOADS_DIR / uuid.uuid4().hex
+    folder.mkdir(parents=True, exist_ok=True)
+    note = await message.answer("⬇️ بدأ تنزيل الملف من الرابط...")
+    t0 = time.time()
+
+    async def progress(got, total):
+        sp = got / max(1, time.time() - t0)
+        pct = f" {got * 100 // total}%" if total else ""
+        try:
+            await note.edit_text(
+                f"⬇️ جاري التنزيل{pct}\n{fmt_mb(got // (1024 * 1024))}"
+                f"{' / ' + fmt_mb(total // (1024 * 1024)) if total else ''} — {fmt_mb(int(sp // (1024 * 1024)))}/s"
+            )
+        except Exception:
+            pass
+
+    try:
+        path = await tg_control.download_url(message.text.strip(), folder, limit, not admin, progress)
+    except Exception as exc:
+        shutil.rmtree(folder, ignore_errors=True)
+        await note.edit_text(f"❌ فشل التنزيل: {exc}\nتأكد أن الرابط مباشر (يحمّل الملف فوراً) ثم أرسله مرة أخرى.")
+        return
+    if not zipfile.is_zipfile(path):
+        shutil.rmtree(folder, ignore_errors=True)
+        await note.edit_text("❌ الملف الذي تم تنزيله ليس ZIP صالحاً. تأكد أن الرابط مباشر للملف وليس صفحة موقع.")
+        return
+    try:
+        await note.delete()
+    except Exception:
+        pass
+    zip_path = folder / "bot.zip"
+    path.rename(zip_path)
+    await process_uploaded_zip(message, state, bot, folder, zip_path, path.name, data, admin)
 
 
 @user_router.message(StateFilter(UserStates))
