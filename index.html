@@ -518,7 +518,7 @@ async function openBot(id, keepTab) {
   const st = $("#bStatus"); st.className = "badge st-" + BOT.status; st.textContent = STATUS[BOT.status] || BOT.status;
   const pct = BOT.disk_limit ? Math.min(100, BOT.disk_used * 100 / BOT.disk_limit) : 0;
   $("#bInfo").innerHTML = `<span>#${BOT.id}</span><span>📄 <span class="mono">${esc(BOT.main_rel)}</span></span>
-    <span style="min-width:180px">💾 ${hsize(BOT.disk_used)} / ${hsize(BOT.disk_limit)}<div class="meter"><i style="width:${pct}%"></i></div></span>
+    <span style="min-width:180px">💾 ${hsize(BOT.disk_used)} / ${BOT.disk_limit ? hsize(BOT.disk_limit) : "♾️"}<div class="meter"><i style="width:${pct}%"></i></div></span>
     <span>RAM ${BOT.ram_mb}MB · CPU ${BOT.cpu_percent}%</span>${BOT.expires_at ? `<span>⏳ ينتهي ${esc(BOT.expires_at.replace("T"," ").slice(0,16))}</span>` : ""}`;
   $("#setName").value = BOT.bot_name; $("#tokHint").textContent = BOT.token_hint || "—"; $("#setToken").value = "";
   $("#mainRel").textContent = BOT.main_rel;
@@ -750,7 +750,7 @@ $("#termCmd").addEventListener("keydown", e => {
 /* ===== بوت جديد ===== */
 async function loadNew() {
   const j = await run(() => api("/api/packages")); if (!j) return;
-  $("#nPkg").innerHTML = j.packages.map(p => `<option value="${p.id}">${esc(p.name)} — ${p.price_points} نقطة · ${p.duration_days} يوم · 💾 ${p.disk_mb}MB · RAM ${p.ram_mb}MB</option>`).join("");
+  $("#nPkg").innerHTML = j.packages.map(p => `<option value="${p.id}">${esc(p.name)} — ${p.price_points} نقطة · ${p.duration_days} يوم · 💾 ${p.disk_mb ? hsize(p.disk_mb * 1048576) : "بدون حد"} · RAM ${p.ram_mb}MB</option>`).join("");
 }
 async function newBot() {
   const f = $("#nFile").files[0];
@@ -838,7 +838,7 @@ const ADM = {
       const [name, price_points, duration_days, ram_mb, cpu_percent, disk_mb] = v;
       const j = await run(() => api("/api/admin/packages", { body: { action: p ? "update" : "create", id: p && p.id, name, price_points, duration_days, ram_mb, cpu_percent, disk_mb } })); if (j) { toast(j.message, "ok"); admTab("packages"); } };
     B.innerHTML = `<div class="row" style="margin-bottom:10px"><button class="btn pri" id="pAdd">➕ باقة جديدة</button></div><div class="tw card"><table class="t"><tr><th>الاسم</th><th>السعر</th><th>المدة</th><th>RAM</th><th>CPU</th><th>القرص</th><th></th></tr>
-      ${ps.map((p, i) => `<tr><td>${esc(p.name)}</td><td>${p.price_points}</td><td>${p.duration_days}ي</td><td>${p.ram_mb}MB</td><td>${p.cpu_percent}%</td><td>${hsize(p.disk_mb * 1048576)}</td>
+      ${ps.map((p, i) => `<tr><td>${esc(p.name)}</td><td>${p.price_points}</td><td>${p.duration_days}ي</td><td>${p.ram_mb}MB</td><td>${p.cpu_percent}%</td><td>${p.disk_mb ? hsize(p.disk_mb * 1048576) : "♾️"}</td>
       <td class="row"><button class="btn sm" data-pe="${i}">✏️</button><button class="btn sm red" data-pd="${p.id}">🗑</button></td></tr>`).join("")}</table></div>`;
     $("#pAdd").onclick = () => save();
     $$("[data-pe]").forEach(b => b.onclick = () => save(ps[b.dataset.pe]));
