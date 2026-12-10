@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>لوحة الاستضافة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.css">
+<style>
+:root{
+  --bg:#0b0f14;--panel:#121820;--panel2:#18202b;--line:#243041;--text:#e6edf3;--muted:#8b98a9;
+  --acc:#3fb950;--acc2:#2ea043;--blue:#58a6ff;--red:#f85149;--yellow:#d29922;--r:12px;
+  --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;font-size:15px}
+a{color:var(--blue)}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 13px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;transition:.15s}
+.btn:hover{border-color:#3a4a60;background:#1e2835}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.pri{background:var(--acc2);border-color:var(--acc2);color:#fff;font-weight:600}
+.btn.pri:hover{background:var(--acc)}
+.btn.red{color:var(--red)} .btn.red:hover{border-color:var(--red)}
+.btn.sm{padding:5px 9px;font-size:13px}
+input.in,select.in,textarea.in{width:100%;background:#0d131a;border:1px solid var(--line);border-radius:9px;padding:9px 11px;outline:none}
+input.in:focus,select.in:focus,textarea.in:focus{border-color:var(--blue)}
+label.f{display:block;margin:10px 0 4px;color:var(--muted);font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.muted{color:var(--muted)} .mono{font-family:var(--mono)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+/* layout */
+header.top{position:sticky;top:0;z-index:20;background:rgba(11,15,20,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .in1{max-width:1280px;margin:auto;display:flex;align-items:center;gap:12px;padding:10px 16px}
+.logo{font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px}
+.logo i{width:10px;height:10px;border-radius:50%;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav.tabs button{background:none;border:0;color:var(--muted);padding:8px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+nav.tabs button.on{color:var(--text);background:var(--panel2)}
+.pts{font-size:13px;color:var(--muted)} .pts b{color:var(--yellow)}
+main{max-width:1280px;margin:auto;padding:16px}
+h2{font-size:19px;margin:4px 0 14px} h3{font-size:16px;margin:0 0 10px}
+/* bots */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.bot{cursor:pointer;transition:.15s} .bot:hover{border-color:#3a4a60;transform:translateY(-1px)}
+.bot .nm{font-weight:600;font-size:16px;margin-bottom:6px}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 9px;border-radius:20px;background:var(--panel2);border:1px solid var(--line)}
+.badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.st-running::before{background:var(--acc);box-shadow:0 0 6px var(--acc)}
+.st-stopped::before,.st-rejected::before{background:var(--red)}
+.st-crashed::before{background:#ff7b72}
+.st-pending::before,.st-approved::before{background:var(--yellow)}
+.st-expired::before{background:#6e7681}
+.meter{height:6px;background:var(--panel2);border-radius:6px;overflow:hidden;margin-top:6px}
+.meter>i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--blue))}
+/* bot detail */
+.bhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.bhead .t{font-size:20px;font-weight:700}
+.subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;overflow-x:auto;scrollbar-width:none}
+.subtabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:9px 12px;cursor:pointer;white-space:nowrap}
+.subtabs button.on{color:var(--text);border-bottom-color:var(--acc)}
+/* file manager */
+.crumbs{display:flex;gap:2px;align-items:center;flex-wrap:wrap;font-family:var(--mono);font-size:13px;direction:ltr;justify-content:flex-end}
+.crumbs a{cursor:pointer;padding:3px 6px;border-radius:6px;text-decoration:none;color:var(--blue)}
+.crumbs a:hover{background:var(--panel2)}
+.files{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-top:10px}
+.fr{display:grid;grid-template-columns:28px 1fr 90px 120px 40px;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:14px}
+.fr:last-child{border-bottom:0}
+.fr:hover{background:var(--panel2)}
+.fr .n{direction:ltr;text-align:left;font-family:var(--mono);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.fr .n .ic{margin-right:6px}
+.fr .s,.fr .d{color:var(--muted);font-size:12px;direction:ltr;text-align:left}
+.fr.main .n{color:var(--acc)}
+.fr.hd{background:var(--panel2);color:var(--muted);font-size:12px}
+.drop{border:2px dashed var(--line);border-radius:var(--r);padding:18px;text-align:center;color:var(--muted);margin-top:10px;transition:.15s}
+.drop.over{border-color:var(--acc);color:var(--text);background:rgba(63,185,80,.06)}
+/* editor */
+.edbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.edpath{font-family:var(--mono);font-size:13px;direction:ltr}
+.CodeMirror{height:calc(100vh - 260px);min-height:360px;border:1px solid var(--line);border-radius:var(--r);font-family:var(--mono);font-size:13.5px;direction:ltr;text-align:left}
+/* log / terminal */
+pre.log{background:#05080b;border:1px solid var(--line);border-radius:var(--r);padding:12px;height:calc(100vh - 280px);min-height:300px;overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.5;direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-word;margin:0}
+.term-in{display:flex;gap:8px;margin-top:8px;direction:ltr}
+.term-in input{font-family:var(--mono)}
+/* upload progress */
+#uploads{position:fixed;bottom:12px;left:12px;z-index:50;display:flex;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 24px))}
+.up{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:13px}
+.up .bar{height:6px;background:var(--panel2);border-radius:6px;margin-top:6px;overflow:hidden}
+.up .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+/* toast / modal */
+#toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:100;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:90vw}
+.toast.err{border-color:var(--red)} .toast.ok{border-color:var(--acc)}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{width:min(460px,100%);max-height:90vh;overflow:auto}
+.menu{position:fixed;z-index:90;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:5px;min-width:190px;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.menu button{display:block;width:100%;text-align:right;background:none;border:0;padding:8px 10px;border-radius:7px;cursor:pointer}
+.menu button:hover{background:#243041}
+.menu button.red{color:var(--red)}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th,table.t td{padding:8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+table.t th{color:var(--muted);font-weight:500;font-size:12px}
+.tw{overflow-x:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+@media (max-width:420px){.stats{grid-template-columns:1fr 1fr}.stat .v{font-size:18px}}
+.stat .v{font-size:22px;font-weight:700;margin-top:4px}
+.stat .k{color:var(--muted);font-size:12px}
+.login{max-width:420px;margin:10vh auto;text-align:center}
+.login .big{font-size:42px}
+@media (max-width:700px){
+  .top .in1{flex-wrap:wrap;row-gap:6px}
+  .logo{flex:1}
+  nav.tabs{order:9;flex-basis:100%}
+  .fr{grid-template-columns:24px 1fr 70px 34px}
+  .fr .d{display:none}
+  .CodeMirror{height:calc(100vh - 230px)}
+  main{padding:12px}
+}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<div id="uploads"></div>
+
+<!-- تسجيل الدخول -->
+<section id="loginView" class="hidden">
+  <div class="login card">
+    <div class="big">🚀</div>
+    <h2>لوحة تحكم الاستضافة</h2>
+    <p class="muted">افتح البوت في تيليجرام وأرسل الأمر <b class="mono">/panel</b> ثم اضغط زر «فتح لوحة التحكم».</p>
+    <p id="loginErr" class="hidden" style="color:var(--red)">رابط الدخول منتهي أو مستخدم، اطلب رابطاً جديداً بالأمر /panel</p>
+    <hr style="border-color:var(--line);margin:18px 0">
+    <form id="pwForm">
+      <label class="f">دخول المالك بكلمة المرور</label>
+      <div class="row"><input class="in grow" type="password" id="pw" placeholder="PANEL_ADMIN_PASSWORD"><button class="btn pri">دخول</button></div>
+    </form>
+  </div>
+</section>
+
+<!-- التطبيق -->
+<section id="appView" class="hidden">
+<header class="top"><div class="in1">
+  <div class="logo"><i></i> الاستضافة</div>
+  <nav class="tabs grow" id="mainTabs">
+    <button data-v="bots" class="on">🤖 بوتاتي</button>
+    <button data-v="new">⬆️ رفع بوت</button>
+    <button data-v="admin" class="hidden" id="adminTabBtn">🛠 الإدارة</button>
+  </nav>
+  <span class="pts">⭐ <b id="mePts">0</b></span>
+  <a class="btn sm" href="/logout" title="خروج">⎋</a>
+</div></header>
+
+<main>
+  <!-- قائمة البوتات -->
+  <div id="v-bots">
+    <div class="row" style="margin-bottom:12px"><h2 class="grow" style="margin:0">بوتاتي</h2>
+      <label class="row muted hidden" id="allWrap" style="font-size:13px"><input type="checkbox" id="allBots"> كل البوتات (أدمن)</label>
+      <button class="btn sm" onclick="loadBots()">↻ تحديث</button></div>
+    <div class="grid" id="botGrid"></div>
+  </div>
+
+  <!-- تفاصيل بوت -->
+  <div id="v-bot" class="hidden">
+    <div class="bhead">
+      <button class="btn sm" onclick="show('bots')">→ رجوع</button>
+      <span class="t" id="bName"></span>
+      <span class="badge" id="bStatus"></span>
+      <span class="grow"></span>
+      <button class="btn pri sm" data-act="start">▶ تشغيل</button>
+      <button class="btn sm" data-act="restart">⟳ إعادة تشغيل</button>
+      <button class="btn sm red" data-act="stop">■ إيقاف</button>
+    </div>
+    <div class="row muted" style="font-size:13px;margin-bottom:10px" id="bInfo"></div>
+    <div class="subtabs" id="botTabs">
+      <button data-t="files" class="on">📁 الملفات</button>
+      <button data-t="editor">✏️ المحرر</button>
+      <button data-t="log">📄 السجل</button>
+      <button data-t="pip">📦 المكتبات</button>
+      <button data-t="term" id="termTabBtn">⌨️ الطرفية</button>
+      <button data-t="settings">⚙️ الإعدادات</button>
+      <button data-t="adm" id="admTabBtn" class="hidden">🛠 إدارة البوت</button>
+    </div>
+
+    <div id="t-files">
+      <div class="row">
+        <div class="crumbs grow" id="crumbs"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sm" onclick="fsNew('newfile')">📄 ملف جديد</button>
+        <button class="btn sm" onclick="fsNew('mkdir')">📁 مجلد جديد</button>
+        <button class="btn sm" onclick="pick(false)">⬆️ رفع ملفات</button>
+        <button class="btn sm" onclick="pick(true)">📦 رفع ZIP وفكّه</button>
+        <button class="btn sm" onclick="dl(curPath)">⬇️ تحميل المجلد</button>
+        <button class="btn sm red hidden" id="delSel" onclick="delSelected()">🗑 حذف المحدد</button>
+        <span class="grow"></span>
+        <button class="btn sm" onclick="loadFiles()">↻</button>
+      </div>
+      <div class="files" id="fileList"></div>
+      <div class="drop" id="drop">اسحب الملفات وأفلتها هنا للرفع إلى المجلد الحالي — يدعم الملفات الكبيرة (حتى <span id="maxUp"></span>) مع استئناف تلقائي</div>
+      <input type="file" id="filePick" multiple class="hidden">
+    </div>
+
+    <div id="t-editor" class="hidden">
+      <div class="edbar">
+        <span class="edpath grow" id="edPath">لم يُفتح ملف — افتح ملفاً من تبويب الملفات</span>
+        <span id="edDirty" class="muted hidden">● غير محفوظ</span>
+        <button class="btn sm" onclick="cm && cm.execCommand('find')">🔍 بحث</button>
+        <button class="btn pri sm" id="saveBtn" onclick="saveFile()">💾 حفظ (Ctrl+S)</button>
+        <button class="btn sm" onclick="saveFile(true)" title="حفظ ثم إعادة تشغيل البوت">💾⟳ حفظ وتشغيل</button>
+      </div>
+      <textarea id="ed"></textarea>
+    </div>
+
+    <div id="t-log" class="hidden">
+      <div class="row" style="margin-bottom:8px">
+        <label class="row muted" style="font-size:13px"><input type="checkbox" id="logAuto" checked> تحديث تلقائي</label>
+        <label class="row muted" style="font-size:13px"><input type="checkbox" id="logFollow" checked> متابعة للأسفل</label>
+        <span class="grow"></span>
+        <button class="btn sm" onclick="loadLog()">↻</button>
+        <button class="btn sm" onclick="dl('bot.log')">⬇️ تحميل</button>
+        <button class="btn sm red" onclick="clearLog()">🧹 مسح</button>
+      </div>
+      <pre class="log" id="logBox"></pre>
+    </div>
+
+    <div id="t-pip" class="hidden">
+      <div class="card">
+        <h3>تثبيت مكتبات بايثون (pip)</h3>
+        <p class="muted" style="margin-top:0">اكتب أسماء المكتبات مفصولة بمسافة. التثبيت يتم داخل البيئة الافتراضية الخاصة بالبوت، وتظهر النتيجة في تبويب السجل.</p>
+        <div class="row"><input class="in grow mono" id="pipPkgs" placeholder="requests aiogram==3.13.1 pyTelegramBotAPI" dir="ltr"><button class="btn pri" onclick="pip('install')">تثبيت</button></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" onclick="pip('reinstall')">📦 إعادة تثبيت requirements.txt</button>
+          <button class="btn red" onclick="pip('reset_venv')">♻️ حذف البيئة وإعادة بنائها</button>
+          <button class="btn" onclick="openFile('requirements.txt')">✏️ تعديل requirements.txt</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="t-term" class="hidden">
+      <p class="muted" style="margin-top:0;font-size:13px">تنفيذ أوامر داخل مجلد البوت (البيئة الافتراضية مفعّلة: <span class="mono">python</span> و <span class="mono">pip</span> تخص البوت). المجلد الحالي: <span class="mono" id="termCwd">/</span></p>
+      <pre class="log" id="termBox" style="height:calc(100vh - 330px)"></pre>
+      <form class="term-in" id="termForm"><span class="mono" style="padding-top:9px;color:var(--acc)">$</span><input class="in grow" id="termCmd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ls -la"><button class="btn pri">تنفيذ</button></form>
+    </div>
+
+    <div id="t-settings" class="hidden">
+      <div class="card" style="max-width:620px">
+        <h3>إعدادات البوت</h3>
+        <label class="f">اسم البوت</label><input class="in" id="setName">
+        <label class="f">توكن البوت (يُمرَّر للبوت كمتغير BOT_TOKEN) — الحالي: <span class="mono" id="tokHint"></span></label>
+        <input class="in mono" id="setToken" dir="ltr" placeholder="اتركه فارغاً لعدم التغيير">
+        <div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveSettings()">حفظ</button></div>
+        <hr style="border-color:var(--line);margin:18px 0">
+        <p class="muted" style="margin:0 0 8px">ملف التشغيل الحالي: <b class="mono" id="mainRel"></b> — لتغييره: من تبويب الملفات اضغط ⋮ بجانب أي ملف .py ← «جعله ملف التشغيل».</p>
+        <div class="row">
+          <button class="btn" data-act="renew">♻️ تجديد الاشتراك</button>
+          <button class="btn" onclick="dl('')">⬇️ تحميل نسخة كاملة (ZIP)</button>
+          <button class="btn red" data-act="delete">🗑 حذف البوت نهائياً</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="t-adm" class="hidden">
+      <div class="card" style="max-width:620px">
+        <h3>موارد البوت (أدمن)</h3>
+        <div class="row">
+          <div class="grow"><label class="f">مساحة القرص (MB)</label><input class="in" id="lDisk" type="number"></div>
+          <div class="grow"><label class="f">الرام (MB)</label><input class="in" id="lRam" type="number"></div>
+        </div>
+        <div class="row">
+          <div class="grow"><label class="f">CPU %</label><input class="in" id="lCpu" type="number"></div>
+          <div class="grow"><label class="f">إضافة أيام للاشتراك</label><input class="in" id="lDays" type="number" placeholder="0"></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn pri" onclick="saveLimits()">حفظ الموارد</button>
+          <button class="btn" onclick="admBot('approve')">✅ موافقة</button>
+          <button class="btn red" onclick="admBot('reject')">❌ رفض</button>
+        </div>
+        <p class="muted" style="font-size:13px">المالك: <span class="mono" id="ownerId"></span></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- رفع بوت جديد -->
+  <div id="v-new" class="hidden">
+    <h2>رفع بوت جديد</h2>
+    <div class="card" style="max-width:640px">
+      <p class="muted" style="margin-top:0">ارفع ملف <b>.zip</b> (مشروع كامل) أو <b>.py</b>. لا يوجد حد تيليجرام هنا — الرفع على دفعات ويستكمل تلقائياً إذا انقطع النت.</p>
+      <label class="f">الباقة</label><select class="in" id="nPkg"></select>
+      <label class="f">اسم البوت</label><input class="in" id="nName" maxlength="64">
+      <label class="f">توكن البوت من @BotFather</label><input class="in mono" id="nToken" dir="ltr">
+      <label class="f">ملف التشغيل داخل الـ ZIP (اختياري، مثال: main.py — يُكتشف تلقائياً)</label><input class="in mono" id="nMain" dir="ltr">
+      <label class="f">الملف</label><input class="in" type="file" id="nFile" accept=".zip,.py">
+      <label class="row muted hidden" id="nAutoWrap" style="margin-top:10px;font-size:13px"><input type="checkbox" id="nAuto" checked> موافقة تلقائية (أدمن)</label>
+      <div class="up hidden" id="nProg" style="margin-top:12px"><div id="nProgT"></div><div class="bar"><i></i></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn pri" id="nBtn" onclick="newBot()">⬆️ رفع البوت</button></div>
+    </div>
+  </div>
+
+  <!-- الإدارة -->
+  <div id="v-admin" class="hidden">
+    <div class="subtabs" id="admTabs">
+      <button data-a="stats" class="on">📊 الإحصائيات</button>
+      <button data-a="pending">📥 الطلبات</button>
+      <button data-a="users">👥 المستخدمون</button>
+      <button data-a="packages">📦 الباقات</button>
+      <button data-a="settings">⚙️ الإعدادات</button>
+      <button data-a="channels">📌 القنوات</button>
+      <button data-a="admins">👑 المشرفون</button>
+      <button data-a="broadcast">📢 الإذاعة</button>
+      <button data-a="terminal" class="superonly">⌨️ طرفية السيرفر</button>
+      <button data-a="audit">🧾 السجل</button>
+    </div>
+    <div id="admBody"></div>
+  </div>
+</main>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/yaml/yaml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/shell/shell.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/toml/toml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/searchcursor.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/search.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/comment/comment.min.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+let ME = null, BOT = null, curPath = "", edFile = null, cm = null, logTimer = null, termCwd = "", termHist = [], termIdx = 0;
+const STATUS = {running:"يعمل",stopped:"متوقف",approved:"جاهز للتشغيل",pending:"بانتظار الموافقة",crashed:"متوقف بخطأ",expired:"منتهي الاشتراك",rejected:"مرفوض",approving:"قيد الموافقة"};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hsize = n => { n = +n || 0; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + u[i]; };
+const hdate = t => { const d = new Date(t * 1000); return d.toLocaleDateString("en-GB") + " " + d.toTimeString().slice(0,5); };
+const joinP = (a, b) => a ? a + "/" + b : b;
+
+function toast(msg, type) {
+  if (!msg) return;
+  const el = document.createElement("div");
+  el.className = "toast " + (type || "");
+  el.textContent = msg;
+  $("#toast").appendChild(el);
+  setTimeout(() => el.remove(), type === "err" ? 6000 : 3500);
+}
+
+async function api(path, opts = {}) {
+  const o = { method: opts.method || (opts.body !== undefined ? "POST" : "GET"), headers: { "X-Panel": "1" }, credentials: "same-origin" };
+  if (opts.body !== undefined) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(opts.body); }
+  let r, j;
+  try { r = await fetch(path, o); } catch (e) { throw new Error("تعذر الاتصال بالسيرفر"); }
+  try { j = await r.json(); } catch (e) { j = { ok: false, error: "استجابة غير صالحة (" + r.status + ")" }; }
+  if (r.status === 401) { showLogin(); throw new Error(j.error || "يجب تسجيل الدخول"); }
+  if (!r.ok || j.ok === false) throw new Error(j.error || j.message || "خطأ");
+  return j;
+}
+async function run(fn) { try { return await fn(); } catch (e) { toast(e.message, "err"); } }
+
+/* ===== نوافذ ===== */
+function modal(title, fields, okText = "تأكيد", danger = false) {
+  return new Promise(res => {
+    const bg = document.createElement("div"); bg.className = "modal-bg";
+    bg.innerHTML = `<div class="modal card"><h3>${esc(title)}</h3>${(fields||[]).map((f,i) => f.type === "select"
+      ? `<label class="f">${esc(f.label)}</label><select class="in" data-i="${i}">${f.options.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("")}</select>`
+      : f.type === "textarea" ? `<label class="f">${esc(f.label)}</label><textarea class="in" rows="6" data-i="${i}">${esc(f.value||"")}</textarea>`
+      : `<label class="f">${esc(f.label)}</label><input class="in" data-i="${i}" type="${f.type||"text"}" value="${esc(f.value??"")}" ${f.ltr?'dir="ltr"':""} placeholder="${esc(f.ph||"")}">`).join("")}
+      <div class="row" style="margin-top:16px;justify-content:flex-start"><button class="btn ${danger?"red":"pri"}" data-ok>${esc(okText)}</button><button class="btn" data-no>إلغاء</button></div></div>`;
+    document.body.appendChild(bg);
+    const close = v => { bg.remove(); res(v); };
+    const inputs = [...bg.querySelectorAll("[data-i]")];
+    const ok = () => close(inputs.map(x => x.value));
+    bg.querySelector("[data-ok]").onclick = ok;
+    bg.querySelector("[data-no]").onclick = () => close(null);
+    bg.onclick = e => { if (e.target === bg) close(null); };
+    inputs.forEach(x => x.addEventListener("keydown", e => { if (e.key === "Enter" && x.tagName === "INPUT") ok(); }));
+    (inputs[0] || bg.querySelector("[data-ok]")).focus();
+    if (inputs[0] && inputs[0].select) inputs[0].select();
+  });
+}
+const confirmBox = (t, ok = "نعم", danger = true) => modal(t, [], ok, danger).then(v => v !== null);
+
+function popMenu(x, y, items) {
+  $$(".menu").forEach(m => m.remove());
+  const m = document.createElement("div"); m.className = "menu";
+  items.filter(Boolean).forEach(([t, fn, cls]) => { const b = document.createElement("button"); b.textContent = t; if (cls) b.className = cls; b.onclick = () => { m.remove(); fn(); }; m.appendChild(b); });
+  document.body.appendChild(m);
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(x - w, innerWidth - w - 8)) + "px";
+  m.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + "px";
+  setTimeout(() => document.addEventListener("click", function c(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", c); } }), 0);
+}
+
+/* ===== الرفع على دفعات ===== */
+function rid() { const a = new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, "0")).join(""); }
+async function chunkUpload(file, onProg) {
+  const id = rid(), CH = 8 * 1024 * 1024;
+  let off = 0, tries = 0;
+  if (ME && ME.max_upload && file.size > ME.max_upload) throw new Error("الملف أكبر من الحد المسموح " + hsize(ME.max_upload));
+  do {
+    const end = Math.min(off + CH, file.size);
+    try {
+      const r = await fetch(`/api/upload/chunk?id=${id}&offset=${off}`, { method: "POST", headers: { "X-Panel": "1", "Content-Type": "application/octet-stream" }, body: file.slice(off, end), credentials: "same-origin" });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 409 && j.size !== undefined) { off = j.size; continue; }
+      if (!r.ok || !j.ok) { if (r.status >= 400 && r.status < 500) throw new Error(j.error || "فشل الرفع"); throw new Error("retry"); }
+      off = j.size; tries = 0;
+      onProg && onProg(off, file.size);
+    } catch (e) {
+      if (e.message !== "retry" && !(e instanceof TypeError)) throw e;
+      if (++tries > 10) throw new Error("انقطع الاتصال أكثر من مرة، حاول مجدداً");
+      onProg && onProg(off, file.size, `⚠️ انقطاع — إعادة المحاولة ${tries}/10`);
+      await new Promise(r => setTimeout(r, Math.min(1500 * tries, 15000)));
+    }
+  } while (off < file.size);
+  return id;
+}
+function upBox(name) {
+  const el = document.createElement("div"); el.className = "up";
+  el.innerHTML = `<div class="row"><span class="grow mono" style="direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</span><span class="pc">0%</span></div><div class="muted note" style="font-size:12px"></div><div class="bar"><i></i></div>`;
+  $("#uploads").appendChild(el);
+  let t0 = Date.now();
+  return {
+    prog(done, total, note) {
+      const p = total ? Math.floor(done * 100 / total) : 100;
+      el.querySelector(".pc").textContent = p + "%";
+      el.querySelector(".bar i").style.width = p + "%";
+      const sp = done / Math.max(1, (Date.now() - t0) / 1000);
+      el.querySelector(".note").textContent = note || `${hsize(done)} / ${hsize(total)} — ${hsize(sp)}/s`;
+    },
+    done(msg, err) { el.querySelector(".note").textContent = msg; el.querySelector(".bar i").style.background = err ? "var(--red)" : "var(--acc)"; setTimeout(() => el.remove(), err ? 9000 : 4000); }
+  };
+}
+async function uploadTo(files, extract) {
+  const bid = BOT.id, dir = curPath;
+  for (const f of files) {
+    const box = upBox(f.name);
+    try {
+      const id = await chunkUpload(f, box.prog);
+      box.prog(f.size, f.size, extract ? "📦 جاري فك الضغط على السيرفر..." : "⏳ جاري الحفظ...");
+      const j = await api(`/api/bot/${bid}/upload/finish`, { body: { id, dir, name: f.name, extract: extract && f.name.toLowerCase().endsWith(".zip") } });
+      box.done(j.message);
+    } catch (e) { box.done("❌ " + e.message, true); toast(e.message, "err"); }
+    if (BOT && BOT.id === bid && curPath === dir) loadFiles();
+  }
+}
+function pick(extract) {
+  const fp = $("#filePick");
+  fp.accept = extract ? ".zip" : "";
+  fp.onchange = () => { const fs = [...fp.files]; fp.value = ""; if (fs.length) uploadTo(fs, extract); };
+  fp.click();
+}
+
+/* ===== التنقل ===== */
+function show(v) {
+  ["bots","bot","new","admin"].forEach(x => $("#v-" + x).classList.toggle("hidden", x !== v));
+  $$("#mainTabs button").forEach(b => b.classList.toggle("on", b.dataset.v === v || (v === "bot" && b.dataset.v === "bots")));
+  if (v !== "bot") stopLog();
+  if (v === "bots") loadBots();
+  if (v === "new") loadNew();
+  if (v === "admin") admTab(curAdm);
+  history.replaceState(null, "", v === "bot" && BOT ? "#bot/" + BOT.id : "#" + v);
+}
+$$("#mainTabs button").forEach(b => b.onclick = () => show(b.dataset.v));
+
+function showLogin() {
+  $("#appView").classList.add("hidden"); $("#loginView").classList.remove("hidden");
+  if (location.search.includes("err=link")) $("#loginErr").classList.remove("hidden");
+}
+$("#pwForm").onsubmit = e => { e.preventDefault(); run(async () => { await api("/api/login", { body: { password: $("#pw").value } }); location.href = "/"; }); };
+
+async function boot() {
+  try { ME = await api("/api/me"); } catch (e) { showLogin(); return; }
+  $("#loginView").classList.add("hidden"); $("#appView").classList.remove("hidden");
+  $("#mePts").textContent = ME.points;
+  $("#maxUp").textContent = ME.max_upload ? hsize(ME.max_upload) : "بدون حد (أدمن)";
+  if (ME.admin) { $("#adminTabBtn").classList.remove("hidden"); $("#allWrap").classList.remove("hidden"); $("#admTabBtn").classList.remove("hidden"); $("#nAutoWrap").classList.remove("hidden"); }
+  if (!ME.super) $$(".superonly").forEach(x => x.classList.add("hidden"));
+  if (!ME.terminal) $("#termTabBtn").classList.add("hidden");
+  const h = location.hash.slice(1);
+  if (h.startsWith("bot/")) openBot(+h.split("/")[1]);
+  else show(["new","admin"].includes(h) && (h !== "admin" || ME.admin) ? h : "bots");
+}
+
+/* ===== البوتات ===== */
+async function loadBots() {
+  const all = $("#allBots").checked ? "?all=1" : "";
+  const j = await run(() => api("/api/bots" + all)); if (!j) return;
+  const g = $("#botGrid");
+  if (!j.bots.length) { g.innerHTML = `<div class="card muted">لا توجد بوتات بعد — اضغط «رفع بوت» لرفع أول بوت.</div>`; return; }
+  g.innerHTML = j.bots.map(b => `<div class="card bot" onclick="openBot(${b.id})">
+    <div class="row"><div class="nm grow">${esc(b.bot_name)}</div><span class="muted mono" style="font-size:12px">#${b.id}</span></div>
+    <span class="badge st-${esc(b.status)}">${esc(STATUS[b.status] || b.status)}</span>
+    <div class="muted" style="font-size:12px;margin-top:8px">📄 <span class="mono">${esc(b.main_file || "")}</span>${b.owner_name !== undefined ? ` · 👤 ${esc(b.owner_name || b.user_id)}` : ""}</div>
+    <div class="muted" style="font-size:12px;margin-top:4px">💾 ${b.disk_mb}MB · RAM ${b.ram_mb}MB${b.expires_at ? " · ⏳ " + esc(b.expires_at.slice(0,10)) : ""}</div>
+  </div>`).join("");
+}
+$("#allBots").onchange = loadBots;
+
+async function openBot(id, keepTab) {
+  const j = await run(() => api("/api/bot/" + id)); if (!j) { show("bots"); return; }
+  const first = !BOT || BOT.id !== id;
+  BOT = j.bot;
+  show("bot");
+  $("#bName").textContent = BOT.bot_name;
+  const st = $("#bStatus"); st.className = "badge st-" + BOT.status; st.textContent = STATUS[BOT.status] || BOT.status;
+  const pct = BOT.disk_limit ? Math.min(100, BOT.disk_used * 100 / BOT.disk_limit) : 0;
+  $("#bInfo").innerHTML = `<span>#${BOT.id}</span><span>📄 <span class="mono">${esc(BOT.main_rel)}</span></span>
+    <span style="min-width:180px">💾 ${hsize(BOT.disk_used)} / ${hsize(BOT.disk_limit)}<div class="meter"><i style="width:${pct}%"></i></div></span>
+    <span>RAM ${BOT.ram_mb}MB · CPU ${BOT.cpu_percent}%</span>${BOT.expires_at ? `<span>⏳ ينتهي ${esc(BOT.expires_at.replace("T"," ").slice(0,16))}</span>` : ""}`;
+  $("#setName").value = BOT.bot_name; $("#tokHint").textContent = BOT.token_hint || "—"; $("#setToken").value = "";
+  $("#mainRel").textContent = BOT.main_rel;
+  $("#lDisk").value = BOT.disk_mb; $("#lRam").value = BOT.ram_mb; $("#lCpu").value = BOT.cpu_percent; $("#lDays").value = ""; $("#ownerId").textContent = BOT.user_id;
+  if (first) { curPath = ""; termCwd = ""; $("#termBox").textContent = ""; edFile = null; if (cm) { cm.setValue(""); } $("#edPath").textContent = "لم يُفتح ملف — افتح ملفاً من تبويب الملفات"; }
+  botTab(first && !keepTab ? "files" : curTab);
+}
+async function refreshBot() { if (BOT) await openBot(BOT.id, true); }
+
+$$("[data-act]").forEach(b => b.onclick = async () => {
+  const a = b.dataset.act;
+  if (a === "delete" && !await confirmBox(`حذف «${BOT.bot_name}» نهائياً مع كل ملفاته؟ لا يمكن التراجع.`, "احذف نهائياً")) return;
+  if (a === "renew" && !await confirmBox(`تجديد الاشتراك ${BOT.duration_days} يوم مقابل ${BOT.price_points} نقطة؟`, "تجديد", false)) return;
+  b.disabled = true;
+  if (a === "start" || a === "restart") toast("⏳ جاري التشغيل وتجهيز المكتبات... قد يستغرق دقيقة");
+  const j = await run(() => api(`/api/bot/${BOT.id}/action`, { body: { action: a } }));
+  b.disabled = false;
+  if (j) { toast(j.message, "ok"); if (j.deleted) { BOT = null; show("bots"); return; } refreshBot(); if (a === "renew") api("/api/me").then(m => $("#mePts").textContent = m.points); }
+  else if (a === "start" || a === "restart") { botTab("log"); refreshBot(); }
+});
+
+let curTab = "files";
+function botTab(t) {
+  curTab = t;
+  $$("#botTabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  ["files","editor","log","pip","term","settings","adm"].forEach(x => $("#t-" + x).classList.toggle("hidden", x !== t));
+  stopLog();
+  if (t === "files") loadFiles();
+  if (t === "editor") { initEditor(); setTimeout(() => cm.refresh(), 10); }
+  if (t === "log") { loadLog(true); logTimer = setInterval(() => { if ($("#logAuto").checked && !document.hidden) loadLog(); }, 2500); }
+  if (t === "term") { $("#termCwd").textContent = "/" + termCwd; $("#termCmd").focus(); }
+}
+$$("#botTabs button").forEach(b => b.onclick = () => botTab(b.dataset.t));
+
+/* ===== مدير الملفات ===== */
+const ICONS = { py:"🐍", js:"📜", json:"🧾", txt:"📄", md:"📝", zip:"📦", log:"📋", env:"🔐", html:"🌐", css:"🎨", png:"🖼", jpg:"🖼", jpeg:"🖼", gif:"🖼", db:"🗄", sqlite:"🗄", sh:"⚙️", yml:"⚙️", yaml:"⚙️", toml:"⚙️", mp4:"🎬", mp3:"🎵" };
+const icon = it => it.dir ? "📁" : (ICONS[(it.name.split(".").pop() || "").toLowerCase()] || "📄");
+let FILES = [];
+async function loadFiles() {
+  const j = await run(() => api(`/api/bot/${BOT.id}/files?path=${encodeURIComponent(curPath)}`));
+  if (!j) { if (curPath) { curPath = ""; loadFiles(); } return; }
+  curPath = j.path; FILES = j.items;
+  const parts = curPath ? curPath.split("/") : [];
+  $("#crumbs").innerHTML = `<a data-p="">🏠 /</a>` + parts.map((p, i) => `<span class="muted">/</span><a data-p="${esc(parts.slice(0, i + 1).join("/"))}">${esc(p)}</a>`).join("");
+  $$("#crumbs a").forEach(a => a.onclick = () => { curPath = a.dataset.p; loadFiles(); });
+  const rows = [];
+  rows.push(`<div class="fr hd"><input type="checkbox" id="selAll"><div>الاسم</div><div class="s">الحجم</div><div class="d">آخر تعديل</div><div></div></div>`);
+  if (curPath) rows.push(`<div class="fr"><span></span><div class="n" data-up>📁 ..</div><div></div><div class="d"></div><div></div></div>`);
+  FILES.forEach((it, i) => {
+    const full = joinP(curPath, it.name);
+    rows.push(`<div class="fr ${full === BOT.main_rel ? "main" : ""}"><input type="checkbox" class="sel" data-i="${i}">
+      <div class="n" data-i="${i}" title="${esc(it.name)}"><span class="ic">${icon(it)}</span>${esc(it.name)}${full === BOT.main_rel ? " ★" : ""}${it.link ? " ↪" : ""}</div>
+      <div class="s">${it.dir ? "—" : hsize(it.size)}</div><div class="d">${hdate(it.mtime)}</div>
+      <button class="btn sm" data-m="${i}">⋮</button></div>`);
+  });
+  if (!FILES.length) rows.push(`<div class="fr"><span></span><div class="muted">المجلد فارغ</div></div>`);
+  $("#fileList").innerHTML = rows.join("");
+  const up = $("#fileList [data-up]"); if (up) up.onclick = () => { curPath = curPath.split("/").slice(0, -1).join("/"); loadFiles(); };
+  $$("#fileList .n[data-i]").forEach(n => n.onclick = () => { const it = FILES[n.dataset.i]; if (it.dir) { curPath = joinP(curPath, it.name); loadFiles(); } else openFile(joinP(curPath, it.name), it); });
+  $$("#fileList [data-m]").forEach(b => b.onclick = e => { e.stopPropagation(); const r = b.getBoundingClientRect(); fileMenu(FILES[b.dataset.m], r.right, r.bottom + 4); });
+  $$("#fileList .fr:not(.hd)").forEach(r => r.oncontextmenu = e => { const n = r.querySelector("[data-m]"); if (n) { e.preventDefault(); fileMenu(FILES[n.dataset.m], e.clientX + 190, e.clientY); } });
+  $("#selAll").onchange = e => { $$(".sel").forEach(c => c.checked = e.target.checked); updSel(); };
+  $$(".sel").forEach(c => c.onchange = updSel); updSel();
+}
+function updSel() { $("#delSel").classList.toggle("hidden", !$$(".sel:checked").length); }
+async function delSelected() {
+  const paths = $$(".sel:checked").map(c => joinP(curPath, FILES[c.dataset.i].name));
+  if (!paths.length || !await confirmBox(`حذف ${paths.length} عنصر نهائياً؟`, "حذف")) return;
+  fsOp({ op: "delete", paths });
+}
+async function fsOp(body, silent) {
+  const j = await run(() => api(`/api/bot/${BOT.id}/fs`, { body })); if (j) { if (!silent) toast(j.message, "ok"); loadFiles(); }
+  return j;
+}
+async function fsNew(op) {
+  const v = await modal(op === "mkdir" ? "مجلد جديد" : "ملف جديد", [{ label: "الاسم", ltr: true, ph: op === "mkdir" ? "data" : "config.py" }], "إنشاء", false);
+  if (!v || !v[0].trim()) return;
+  const j = await fsOp({ op, dir: curPath, name: v[0].trim() }, true);
+  if (j && op === "newfile") openFile(joinP(curPath, v[0].trim()));
+}
+function fileMenu(it, x, y) {
+  const full = joinP(curPath, it.name), low = it.name.toLowerCase();
+  popMenu(x, y, [
+    it.dir ? ["📂 فتح", () => { curPath = full; loadFiles(); }] : ["✏️ فتح في المحرر", () => openFile(full, it)],
+    ["⬇️ تحميل" + (it.dir ? " (ZIP)" : ""), () => dl(full)],
+    ["🏷 إعادة تسمية", async () => { const v = await modal("إعادة تسمية", [{ label: "الاسم الجديد", value: it.name, ltr: true }], "حفظ", false); if (v && v[0].trim() && v[0] !== it.name) fsOp({ op: "rename", path: full, name: v[0].trim() }); }],
+    ["📋 نسخ (تكرار)", () => fsOp({ op: "copy", path: full })],
+    ["📦 نقل إلى مجلد...", async () => { const v = await modal("نقل إلى", [{ label: "مسار المجلد الوجهة (فارغ = الجذر)", value: "", ltr: true, ph: "folder/sub" }], "نقل", false); if (v) fsOp({ op: "move", path: full, dest: v[0].trim() }); }],
+    low.endsWith(".zip") && ["🗜 فك الضغط هنا", () => { toast("⏳ جاري فك الضغط..."); fsOp({ op: "extract", path: full }); }],
+    low.endsWith(".zip") && ["🗜 فك الضغط في مجلد جديد", () => { toast("⏳ جاري فك الضغط..."); fsOp({ op: "extract", path: full, into_folder: true }); }],
+    low.endsWith(".py") && full !== BOT.main_rel && ["★ جعله ملف التشغيل", () => fsOp({ op: "setmain", path: full }).then(refreshBot)],
+    !it.dir && low.endsWith(".sh") && ["⚙️ جعله قابلاً للتنفيذ", () => fsOp({ op: "chmod", path: full })],
+    ["🗑 حذف", async () => { if (await confirmBox(`حذف «${it.name}» نهائياً؟`, "حذف")) fsOp({ op: "delete", path: full }); }, "red"],
+  ]);
+}
+function dl(path) {
+  const a = document.createElement("a");
+  a.href = `/api/bot/${BOT.id}/download?path=${encodeURIComponent(path || "")}`;
+  a.download = ""; document.body.appendChild(a); a.click(); a.remove();
+  if (!path || FILES.find(f => f.dir && joinP(curPath, f.name) === path)) toast("⏳ يتم تجهيز ملف ZIP...");
+}
+// السحب والإفلات
+const drop = $("#drop");
+["dragenter","dragover"].forEach(ev => document.addEventListener(ev, e => { if (curTab === "files" && BOT && !$("#v-bot").classList.contains("hidden")) { e.preventDefault(); drop.classList.add("over"); } }));
+["dragleave","drop"].forEach(ev => document.addEventListener(ev, e => { if (ev === "drop" || e.target === drop) drop.classList.remove("over"); }));
+document.addEventListener("drop", e => {
+  if (curTab !== "files" || !BOT || $("#v-bot").classList.contains("hidden")) return;
+  e.preventDefault(); drop.classList.remove("over");
+  const fs = [...(e.dataTransfer.files || [])]; if (fs.length) uploadTo(fs, false);
+});
+
+/* ===== المحرر ===== */
+function modeFor(name) {
+  const ext = (name.split(".").pop() || "").toLowerCase(), base = name.split("/").pop().toLowerCase();
+  if (base === "dockerfile" || base === "procfile") return "shell";
+  return ({ py:"python", js:"javascript", mjs:"javascript", ts:"javascript", json:{name:"javascript",json:true}, html:"htmlmixed", htm:"htmlmixed", xml:"xml", css:"css", yml:"yaml", yaml:"yaml", sh:"shell", bash:"shell", env:"shell", md:"markdown", toml:"toml", ini:"toml", cfg:"toml", sql:"sql" })[ext] || "text/plain";
+}
+function initEditor() {
+  if (cm) return;
+  cm = CodeMirror.fromTextArea($("#ed"), {
+    theme: "material-darker", lineNumbers: true, indentUnit: 4, tabSize: 4, indentWithTabs: false,
+    matchBrackets: true, autoCloseBrackets: true, lineWrapping: false, direction: "ltr",
+    extraKeys: { "Ctrl-S": () => saveFile(), "Cmd-S": () => saveFile(), "Ctrl-/": "toggleComment", "Cmd-/": "toggleComment",
+      Tab: c => c.somethingSelected() ? c.indentSelection("add") : c.replaceSelection("    ", "end") },
+  });
+  cm.on("change", () => { if (edFile && !edFile.loading) { edFile.dirty = true; $("#edDirty").classList.remove("hidden"); } });
+}
+async function openFile(path, it) {
+  if (edFile && edFile.dirty && !await confirmBox("لديك تعديلات غير محفوظة في الملف الحالي، تجاهلها؟", "تجاهل")) return;
+  const j = await run(() => api(`/api/bot/${BOT.id}/file?path=${encodeURIComponent(path)}`));
+  if (!j) return;
+  if (j.binary || j.too_big) {
+    if (await confirmBox(j.binary ? "هذا ملف ثنائي (ليس نصاً) ولا يمكن تعديله. تحميله؟" : `الملف كبير (${hsize(j.size)}) للمحرر. تحميله؟`, "تحميل", false)) dl(path);
+    return;
+  }
+  botTab("editor");
+  edFile = { path, loading: true, dirty: false };
+  cm.setOption("mode", modeFor(path));
+  cm.setValue(j.content); cm.clearHistory();
+  edFile.loading = false;
+  $("#edDirty").classList.add("hidden");
+  $("#edPath").textContent = "/" + path + "  ·  " + hsize(j.size);
+  setTimeout(() => { cm.refresh(); cm.focus(); }, 20);
+}
+async function saveFile(restart) {
+  if (!edFile) { toast("افتح ملفاً أولاً", "err"); return; }
+  $("#saveBtn").disabled = true;
+  const j = await run(() => api(`/api/bot/${BOT.id}/file`, { body: { path: edFile.path, content: cm.getValue() } }));
+  $("#saveBtn").disabled = false;
+  if (!j) return;
+  edFile.dirty = false; $("#edDirty").classList.add("hidden");
+  toast(j.warning || "💾 تم الحفظ", j.warning ? "err" : "ok");
+  if (restart) {
+    toast("⏳ إعادة تشغيل البوت...");
+    const r = await run(() => api(`/api/bot/${BOT.id}/action`, { body: { action: "restart" } }));
+    if (r) toast(r.message, "ok"); else botTab("log");
+    refreshBot();
+  }
+}
+window.addEventListener("beforeunload", e => { if (edFile && edFile.dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+/* ===== السجل ===== */
+function stopLog() { if (logTimer) { clearInterval(logTimer); logTimer = null; } }
+let lastLog = "";
+async function loadLog(force) {
+  if (!BOT) return;
+  try {
+    const j = await api(`/api/bot/${BOT.id}/log`);
+    const box = $("#logBox");
+    if (force || j.log !== lastLog) {
+      const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+      box.textContent = j.log || "السجل فارغ.";
+      lastLog = j.log;
+      if ($("#logFollow").checked && (atBottom || force)) box.scrollTop = box.scrollHeight;
+    }
+    if (j.status !== BOT.status) refreshBot();
+  } catch (e) { if (force) toast(e.message, "err"); }
+}
+async function clearLog() { if (await confirmBox("مسح السجل؟", "مسح")) { await run(() => api(`/api/bot/${BOT.id}/log/clear`, { body: {} })); loadLog(true); } }
+
+/* ===== المكتبات / الإعدادات ===== */
+async function pip(action) {
+  if (action === "reset_venv" && !await confirmBox("حذف البيئة الافتراضية وإعادة تثبيت كل المكتبات؟ (يجب إيقاف البوت)", "تنفيذ")) return;
+  const j = await run(() => api(`/api/bot/${BOT.id}/pip`, { body: { action, packages: $("#pipPkgs").value } }));
+  if (j) { toast(j.message, "ok"); botTab("log"); }
+}
+async function saveSettings() {
+  const body = { bot_name: $("#setName").value }; if ($("#setToken").value.trim()) body.token = $("#setToken").value.trim();
+  const j = await run(() => api(`/api/bot/${BOT.id}/settings`, { body })); if (j) { toast(j.message, "ok"); refreshBot(); }
+}
+async function saveLimits() {
+  const j = await run(() => api(`/api/admin/bot/${BOT.id}`, { body: { action: "limits", disk_mb: $("#lDisk").value, ram_mb: $("#lRam").value, cpu_percent: $("#lCpu").value, add_days: $("#lDays").value || 0 } }));
+  if (j) { toast(j.message, "ok"); refreshBot(); }
+}
+async function admBot(action, id) {
+  const bid = id || BOT.id;
+  if (action === "reject" && !await confirmBox("رفض الطلب وإرجاع النقاط وحذف الملفات؟", "رفض")) return;
+  const j = await run(() => api(`/api/admin/bot/${bid}`, { body: { action } }));
+  if (j) { toast(j.message, "ok"); if (id) admTab("pending"); else if (action === "reject") show("bots"); else refreshBot(); }
+}
+
+/* ===== الطرفية ===== */
+$("#termForm").onsubmit = async e => {
+  e.preventDefault();
+  const cmd = $("#termCmd").value.trim(); if (!cmd) return;
+  termHist.push(cmd); termIdx = termHist.length; $("#termCmd").value = "";
+  const box = $("#termBox");
+  const cd = cmd.match(/^cd\s*(.*)$/);
+  if (cd) {
+    let t = cd[1].trim();
+    let parts = t.startsWith("/") || !t ? [] : termCwd.split("/").filter(Boolean);
+    t.split("/").filter(Boolean).forEach(p => { if (p === "..") parts.pop(); else if (p !== ".") parts.push(p); });
+    termCwd = parts.join("/"); $("#termCwd").textContent = "/" + termCwd;
+    box.textContent += `$ ${cmd}\n`; box.scrollTop = box.scrollHeight; return;
+  }
+  if (cmd === "clear") { box.textContent = ""; return; }
+  box.textContent += `$ ${cmd}\n⏳ ...\n`; box.scrollTop = box.scrollHeight;
+  try {
+    const j = await api(`/api/bot/${BOT.id}/terminal`, { body: { cmd, cwd: termCwd } });
+    box.textContent = box.textContent.replace(/⏳ \.\.\.\n$/, "") + j.output + (j.rc ? `\n[exit ${j.rc}]\n` : "\n");
+  } catch (err) { box.textContent = box.textContent.replace(/⏳ \.\.\.\n$/, "") + "❌ " + err.message + "\n"; }
+  box.scrollTop = box.scrollHeight;
+};
+$("#termCmd").addEventListener("keydown", e => {
+  if (e.key === "ArrowUp" && termIdx > 0) { termIdx--; e.target.value = termHist[termIdx]; e.preventDefault(); }
+  if (e.key === "ArrowDown") { termIdx = Math.min(termHist.length, termIdx + 1); e.target.value = termHist[termIdx] || ""; e.preventDefault(); }
+});
+
+/* ===== بوت جديد ===== */
+async function loadNew() {
+  const j = await run(() => api("/api/packages")); if (!j) return;
+  $("#nPkg").innerHTML = j.packages.map(p => `<option value="${p.id}">${esc(p.name)} — ${p.price_points} نقطة · ${p.duration_days} يوم · 💾 ${p.disk_mb}MB · RAM ${p.ram_mb}MB</option>`).join("");
+}
+async function newBot() {
+  const f = $("#nFile").files[0];
+  if (!f) return toast("اختر ملف البوت", "err");
+  if (!$("#nName").value.trim() || !$("#nToken").value.trim()) return toast("أكمل الاسم والتوكن", "err");
+  const btn = $("#nBtn"), prog = $("#nProg"); btn.disabled = true; prog.classList.remove("hidden");
+  const setP = (d, t, note) => { const p = t ? Math.floor(d * 100 / t) : 100; prog.querySelector("i").style.width = p + "%"; $("#nProgT").textContent = note || `⬆️ ${p}% — ${hsize(d)} / ${hsize(t)}`; };
+  try {
+    const id = await chunkUpload(f, setP);
+    setP(1, 1, "⏳ جاري فك الضغط والتحقق من الملفات على السيرفر...");
+    const j = await api("/api/newbot", { body: { id, file_name: f.name, bot_name: $("#nName").value, token: $("#nToken").value.trim(), package_id: $("#nPkg").value, main_file: $("#nMain").value.trim(), auto_approve: $("#nAuto").checked } });
+    toast(j.message, "ok"); $("#nProgT").textContent = j.message;
+    $("#nFile").value = ""; $("#nToken").value = ""; $("#nName").value = "";
+    ME = await api("/api/me"); $("#mePts").textContent = ME.points;
+    setTimeout(() => openBot(j.bot_id), 800);
+  } catch (e) { toast(e.message, "err"); $("#nProgT").textContent = "❌ " + e.message; prog.querySelector("i").style.background = "var(--red)"; setTimeout(() => prog.querySelector("i").style.background = "", 3000); }
+  btn.disabled = false;
+}
+
+/* ===== الإدارة ===== */
+let curAdm = "stats";
+$$("#admTabs button").forEach(b => b.onclick = () => admTab(b.dataset.a));
+const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+async function admTab(a) {
+  curAdm = a;
+  $$("#admTabs button").forEach(b => b.classList.toggle("on", b.dataset.a === a));
+  const B = $("#admBody"); B.innerHTML = `<div class="muted">⏳</div>`;
+  try { await ADM[a](B); } catch (e) { B.innerHTML = `<div class="card" style="color:var(--red)">${esc(e.message)}</div>`; }
+}
+const ADM = {
+  async stats(B) {
+    const s = (await api("/api/admin/stats")).stats;
+    const bots = s.bots, total = Object.values(bots).reduce((a, b) => a + b, 0);
+    const up = s.uptime, upS = `${Math.floor(up / 86400)}ي ${Math.floor(up % 86400 / 3600)}س ${Math.floor(up % 3600 / 60)}د`;
+    const st = (k, v, sub) => `<div class="card stat"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="muted" style="font-size:12px">${sub}</div>` : ""}</div>`;
+    B.innerHTML = `<div class="stats">
+      ${st("👥 المستخدمون", s.users, `محظور: ${s.banned}`)}
+      ${st("🤖 البوتات", total, `🟢 ${bots.running || 0} يعمل · ⏳ ${bots.pending || 0} معلق`)}
+      ${st("⚙️ عمليات تعمل", s.running_processes)}
+      ${st("⭐ المدفوعات", s.payments, `${s.stars} نجمة`)}
+      ${st("🧠 الذاكرة", hsize(s.mem_used), `من ${hsize(s.mem_total)} (${pct(s.mem_used, s.mem_total)}%)<div class="meter"><i style="width:${pct(s.mem_used, s.mem_total)}%"></i></div>`)}
+      ${st("💾 القرص", hsize(s.disk_used), `من ${hsize(s.disk_total)} · فارغ ${hsize(s.disk_free)}<div class="meter"><i style="width:${pct(s.disk_used, s.disk_total)}%"></i></div>`)}
+      ${st("📂 ملفات البوتات", hsize(s.uploads_size))}
+      ${st("🔥 الحِمل (CPU)", s.load.map(x => x.toFixed(2)).join(" · "), `${s.cpus} أنوية`)}
+      ${st("⏱ مدة التشغيل", upS, "Python " + esc(s.python))}
+      ${st("☁️ MongoDB", s.mongo ? "✅ متصل" : "⛔ غير مفعّل")}
+    </div>
+    <div class="card"><div class="muted" style="font-size:13px">📁 مجلد البيانات: <span class="mono">${esc(s.data_dir)}</span><br>🌐 رابط اللوحة: <span class="mono">${esc(s.panel_url)}</span><br>⬆️ أقصى حجم رفع: ${hsize(s.max_upload)}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" onclick="run(async()=>toast((await api('/api/admin/backup',{body:{}})).message,'ok'))">☁️ نسخ احتياطي الآن</button>
+    ${ME.super ? `<a class="btn" href="/api/admin/db">⬇️ تحميل قاعدة البيانات</a>` : ""}
+    <button class="btn" onclick="$('#allBots').checked=true;show('bots')">🤖 كل البوتات</button></div></div>`;
+  },
+  async pending(B) {
+    const bots = (await api("/api/bots?all=1")).bots.filter(b => b.status === "pending");
+    B.innerHTML = bots.length ? `<div class="tw card"><table class="t"><tr><th>#</th><th>البوت</th><th>المستخدم</th><th>الملف</th><th>السعر</th><th></th></tr>
+      ${bots.map(b => `<tr><td>${b.id}</td><td>${esc(b.bot_name)}</td><td class="mono">${esc(b.owner_name || "")} ${b.user_id}</td><td class="mono">${esc(b.main_file)}</td><td>${b.price_points}</td>
+      <td class="row"><button class="btn sm" onclick="openBot(${b.id})">👁 مراجعة الملفات</button><button class="btn sm pri" onclick="admBot('approve',${b.id})">✅</button><button class="btn sm red" onclick="admBot('reject',${b.id})">❌</button></td></tr>`).join("")}</table></div>`
+      : `<div class="card muted">لا توجد طلبات معلقة 🎉</div>`;
+  },
+  async users(B, q = "") {
+    const j = await api("/api/admin/users?q=" + encodeURIComponent(q));
+    B.innerHTML = `<div class="row" style="margin-bottom:10px"><input class="in grow" id="uq" placeholder="بحث بالآيدي أو اليوزر" value="${esc(q)}"><button class="btn" id="uqb">🔍</button></div>
+    <div class="tw card"><table class="t"><tr><th>الآيدي</th><th>اليوزر</th><th>النقاط</th><th>البوتات</th><th>الحالة</th><th></th></tr>
+    ${j.users.map(u => `<tr><td class="mono">${u.user_id}</td><td>${esc(u.username || "")}</td><td>${u.points}</td><td>${u.bots}</td>
+      <td>${u.is_banned ? '<span class="badge st-stopped">محظور</span>' : u.is_admin ? '<span class="badge st-running">مشرف</span>' : ""}</td>
+      <td><button class="btn sm" data-u='${u.user_id}' data-b='${u.is_banned}' data-a='${u.is_admin ? 1 : 0}'>⋮</button></td></tr>`).join("")}</table></div>`;
+    const go = () => ADM.users(B, $("#uq").value.trim());
+    $("#uqb").onclick = go; $("#uq").onkeydown = e => { if (e.key === "Enter") go(); };
+    $$("[data-u]").forEach(b => b.onclick = e => {
+      e.stopPropagation(); const uid = +b.dataset.u, r = b.getBoundingClientRect();
+      const act = async (action, extra) => { const x = await run(() => api("/api/admin/user", { body: { user_id: uid, action, ...extra } })); if (x) { toast(x.message, "ok"); go(); } };
+      popMenu(r.right, r.bottom + 4, [
+        ["➕ إضافة نقاط", async () => { const v = await modal("إضافة نقاط", [{ label: "العدد", type: "number", value: 10 }], "إضافة", false); if (v) act("points", { value: Math.abs(+v[0]), notify: true }); }],
+        ["➖ خصم نقاط", async () => { const v = await modal("خصم نقاط", [{ label: "العدد", type: "number", value: 10 }], "خصم"); if (v) act("points", { value: -Math.abs(+v[0]) }); }],
+        ["✉️ إرسال رسالة", async () => { const v = await modal("رسالة للمستخدم", [{ label: "النص", type: "textarea" }], "إرسال", false); if (v && v[0].trim()) act("message", { text: v[0] }); }],
+        b.dataset.b === "1" ? ["✅ فك الحظر", () => act("unban")] : ["🚫 حظر", async () => { if (await confirmBox("حظر المستخدم وإيقاف بوتاته؟", "حظر")) act("ban"); }, "red"],
+        ME.super && (b.dataset.a === "1" ? ["👑 إزالة من المشرفين", () => act("remove_admin")] : ["👑 جعله مشرفاً", () => act("add_admin")]),
+      ]);
+    });
+  },
+  async packages(B) {
+    const ps = (await api("/api/packages")).packages;
+    const form = (p = {}) => [{ label: "الاسم", value: p.name || "" }, { label: "السعر (نقاط)", type: "number", value: p.price_points ?? 5 }, { label: "المدة (أيام)", type: "number", value: p.duration_days ?? 30 }, { label: "الرام MB", type: "number", value: p.ram_mb ?? 256 }, { label: "CPU %", type: "number", value: p.cpu_percent ?? 50 }, { label: "مساحة القرص MB", type: "number", value: p.disk_mb ?? 1024 }];
+    const save = async (p) => { const v = await modal(p ? "تعديل الباقة" : "باقة جديدة", form(p), "حفظ", false); if (!v) return;
+      const [name, price_points, duration_days, ram_mb, cpu_percent, disk_mb] = v;
+      const j = await run(() => api("/api/admin/packages", { body: { action: p ? "update" : "create", id: p && p.id, name, price_points, duration_days, ram_mb, cpu_percent, disk_mb } })); if (j) { toast(j.message, "ok"); admTab("packages"); } };
+    B.innerHTML = `<div class="row" style="margin-bottom:10px"><button class="btn pri" id="pAdd">➕ باقة جديدة</button></div><div class="tw card"><table class="t"><tr><th>الاسم</th><th>السعر</th><th>المدة</th><th>RAM</th><th>CPU</th><th>القرص</th><th></th></tr>
+      ${ps.map((p, i) => `<tr><td>${esc(p.name)}</td><td>${p.price_points}</td><td>${p.duration_days}ي</td><td>${p.ram_mb}MB</td><td>${p.cpu_percent}%</td><td>${hsize(p.disk_mb * 1048576)}</td>
+      <td class="row"><button class="btn sm" data-pe="${i}">✏️</button><button class="btn sm red" data-pd="${p.id}">🗑</button></td></tr>`).join("")}</table></div>`;
+    $("#pAdd").onclick = () => save();
+    $$("[data-pe]").forEach(b => b.onclick = () => save(ps[b.dataset.pe]));
+    $$("[data-pd]").forEach(b => b.onclick = async () => { if (await confirmBox("حذف الباقة؟", "حذف")) { await run(() => api("/api/admin/packages", { body: { action: "delete", id: +b.dataset.pd } })); admTab("packages"); } });
+  },
+  async settings(B) {
+    const j = await api("/api/admin/settings");
+    B.innerHTML = `<div class="card" style="max-width:620px">${Object.entries(j.labels).map(([k, l]) => `<label class="f">${esc(l)} <span class="mono muted">(${k})</span></label><input class="in" data-k="${k}" value="${esc(j.settings[k])}">`).join("")}
+      <div class="row" style="margin-top:14px"><button class="btn pri" id="sSave">💾 حفظ الإعدادات</button></div></div>`;
+    $("#sSave").onclick = async () => { const body = {}; $$("[data-k]").forEach(i => body[i.dataset.k] = i.value); const r = await run(() => api("/api/admin/settings", { body })); if (r) toast("✅ تم الحفظ", "ok"); };
+  },
+  async channels(B) {
+    const j = await api("/api/admin/channels");
+    B.innerHTML = `<div class="card" style="max-width:620px"><h3>قنوات الاشتراك الإجباري</h3>
+      ${j.channels.map(c => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="grow">${esc(c.title || "")} <span class="mono muted">${esc(c.chat_id)}</span></span><button class="btn sm red" data-c="${esc(c.chat_id)}">🗑</button></div>`).join("") || '<p class="muted">لا توجد قنوات</p>'}
+      <div class="row" style="margin-top:12px"><input class="in grow mono" id="chIn" dir="ltr" placeholder="@channel أو -100123..."><button class="btn pri" id="chAdd">➕ إضافة</button></div>
+      <p class="muted" style="font-size:12px">يجب أن يكون البوت مشرفاً في القناة.</p></div>`;
+    $("#chAdd").onclick = async () => { const r = await run(() => api("/api/admin/channels", { body: { chat_id: $("#chIn").value } })); if (r) admTab("channels"); };
+    $$("[data-c]").forEach(b => b.onclick = async () => { await run(() => api("/api/admin/channels", { body: { action: "remove", chat_id: b.dataset.c } })); admTab("channels"); });
+  },
+  async admins(B) {
+    const j = await api("/api/admin/admins");
+    B.innerHTML = `<div class="card" style="max-width:620px"><h3>المشرفون</h3>${j.admins.map(a => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="grow"><span class="mono">${a.user_id}</span> ${esc(a.username || "")} ${a.user_id === j.super ? "👑 المالك" : ""}</span>
+      ${ME.super && a.user_id !== j.super ? `<button class="btn sm red" data-ra="${a.user_id}">إزالة</button>` : ""}</div>`).join("")}
+      ${ME.super ? `<div class="row" style="margin-top:12px"><input class="in grow mono" id="adIn" placeholder="آيدي المستخدم"><button class="btn pri" id="adAdd">➕ إضافة مشرف</button></div>` : ""}</div>`;
+    const act = async (action, uid) => { const r = await run(() => api("/api/admin/user", { body: { action, user_id: uid } })); if (r) { toast(r.message, "ok"); admTab("admins"); } };
+    if (ME.super) $("#adAdd").onclick = () => act("add_admin", $("#adIn").value.trim());
+    $$("[data-ra]").forEach(b => b.onclick = () => act("remove_admin", b.dataset.ra));
+  },
+  async broadcast(B) {
+    const s = await api("/api/admin/broadcast");
+    B.innerHTML = `<div class="card" style="max-width:620px"><h3>إذاعة لكل المستخدمين</h3>
+      <p class="muted" style="font-size:13px;margin-top:0">يدعم تنسيق HTML مثل &lt;b&gt;عريض&lt;/b&gt; و &lt;a href=".."&gt;رابط&lt;/a&gt;.</p>
+      <textarea class="in" id="bcText" rows="6"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn pri" id="bcGo">📢 إرسال</button><span class="muted" id="bcSt">${s.running ? `⏳ جارية: ${s.sent}/${s.total}` : s.total ? `آخر إذاعة: ${s.sent} نجح · ${s.failed} فشل` : ""}</span></div></div>`;
+    $("#bcGo").onclick = async () => { if (!$("#bcText").value.trim() || !await confirmBox("إرسال الإذاعة لكل المستخدمين؟", "إرسال", false)) return; const r = await run(() => api("/api/admin/broadcast", { body: { text: $("#bcText").value } })); if (r) { toast(r.message, "ok"); setTimeout(() => curAdm === "broadcast" && admTab("broadcast"), 3000); } };
+  },
+  async terminal(B) {
+    B.innerHTML = `<p class="muted" style="margin-top:0;font-size:13px">⚠️ طرفية كاملة على السيرفر (للمالك فقط). المجلد: <input class="in mono" id="atCwd" style="display:inline-block;width:auto;min-width:240px;padding:4px 8px" dir="ltr" placeholder="مجلد البوت الرئيسي"></p>
+      <pre class="log" id="atBox" style="height:calc(100vh - 330px)"></pre>
+      <form class="term-in" id="atForm"><span class="mono" style="padding-top:9px;color:var(--red)">#</span><input class="in grow" id="atCmd" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="df -h && free -m"><button class="btn pri">تنفيذ</button></form>`;
+    $("#atForm").onsubmit = async e => {
+      e.preventDefault(); const cmd = $("#atCmd").value.trim(); if (!cmd) return; $("#atCmd").value = "";
+      const box = $("#atBox"); box.textContent += `# ${cmd}\n`; box.scrollTop = box.scrollHeight;
+      try { const j = await api("/api/admin/terminal", { body: { cmd, cwd: $("#atCwd").value.trim() } }); box.textContent += j.output + (j.rc ? `\n[exit ${j.rc}]\n` : "\n"); }
+      catch (err) { box.textContent += "❌ " + err.message + "\n"; }
+      box.scrollTop = box.scrollHeight;
+    };
+  },
+  async audit(B) {
+    const j = await api("/api/admin/audit");
+    B.innerHTML = `<div class="tw card"><table class="t"><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th></tr>
+      ${j.logs.map(l => `<tr><td class="mono" style="font-size:12px">${esc((l.created_at || "").replace("T", " ").slice(0, 19))}</td><td class="mono">${l.user_id ?? ""}</td><td>${esc(l.action)}</td><td class="mono" style="font-size:12px;direction:ltr;text-align:left">${esc(l.details || "")}</td></tr>`).join("")}</table></div>`;
+  },
+};
+
+boot();
+</script>
+</body>
+</html>
