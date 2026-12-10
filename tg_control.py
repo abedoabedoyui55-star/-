@@ -263,7 +263,7 @@ async def cmd_info(message: Message):
         f"🤖 <b>{esc(rec['bot_name'])}</b> <code>#{rec['id']}</code>\n"
         f"الحالة: {esc(rec['status'])} {'🟢 العملية تعمل' if alive else ''}\n"
         f"📄 ملف التشغيل: <code>{esc(rel(root, fp) if fp.exists() else rec['main_file'])}</code>\n"
-        f"💾 المساحة: {wp.human(used)} / {wp.human(int(rec['disk_mb'] or 0) * MB)}\n"
+        f"💾 المساحة: {wp.human(used)} / {m.fmt_mb(rec['disk_mb'])}\n"
         f"🧠 RAM {rec['ram_mb']}MB · CPU {rec['cpu_percent']}%\n"
         f"⏳ ينتهي: {esc((rec['expires_at'] or '—').replace('T', ' ')[:16])}\n"
         f"👤 المالك: <code>{rec['user_id']}</code>"
@@ -562,7 +562,7 @@ async def _save_upload(message: Message, bot: Bot, bid, dir_arg: str, extract: b
                 raise CtlError("الملف ليس ZIP صالحاً")
             _, total = await asyncio.to_thread(wp.zip_info, tmp)
             await quota(rec, root, total, admin)
-            await asyncio.to_thread(wp.extract_zip, tmp, dest_dir, None if admin else int(rec["disk_mb"] or 0) * MB)
+            await asyncio.to_thread(wp.extract_zip, tmp, dest_dir, None if admin or int(rec["disk_mb"] or 0) <= 0 else int(rec["disk_mb"]) * MB)
             text = f"📦 تم فك <code>{esc(name)}</code> ({wp.human(total)}) في <code>/{esc(rel(root, dest_dir))}</code>"
         else:
             dest_dir.mkdir(parents=True, exist_ok=True)
@@ -618,7 +618,7 @@ async def cmd_unzip(message: Message):
     _, total = await asyncio.to_thread(wp.zip_info, src)
     await quota(rec, root, total, admin)
     note = await message.answer("⏳ جاري فك الضغط...")
-    await asyncio.to_thread(wp.extract_zip, src, dest, None if admin else int(rec["disk_mb"] or 0) * MB)
+    await asyncio.to_thread(wp.extract_zip, src, dest, None if admin or int(rec["disk_mb"] or 0) <= 0 else int(rec["disk_mb"]) * MB)
     m.schedule_backup()
     await note.edit_text(f"📦 تم فك {esc(src.name)} ({wp.human(total)}) في <code>/{esc(rel(root, dest))}</code>")
 
@@ -723,7 +723,7 @@ async def cmd_url(message: Message):
         try:
             await quota(rec, root, total, admin)
             await note.edit_text(text + "\n⏳ جاري فك الضغط...")
-            await asyncio.to_thread(wp.extract_zip, target, dest, None if admin else int(rec["disk_mb"] or 0) * MB)
+            await asyncio.to_thread(wp.extract_zip, target, dest, None if admin or int(rec["disk_mb"] or 0) <= 0 else int(rec["disk_mb"]) * MB)
         finally:
             target.unlink(missing_ok=True)
         text = f"📦 تم التنزيل وفك الضغط ({wp.human(total)}) في <code>/{esc(rel(root, dest))}</code>"
