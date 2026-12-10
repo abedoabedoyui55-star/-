@@ -736,7 +736,7 @@ async def api_fs_op(request):
             dest = src.parent / src.stem
         _, total = await asyncio.to_thread(zip_info, src)
         await check_quota(request, rec, root, total)
-        limit = None if request["admin"] else int(rec["disk_mb"] or 0) * MB
+        limit = None if request["admin"] or int(rec["disk_mb"] or 0) <= 0 else int(rec["disk_mb"]) * MB
         await asyncio.to_thread(extract_zip, src, dest, limit)
         msg = "📦 تم فك الضغط"
     elif op == "setmain":
@@ -837,7 +837,7 @@ async def api_upload_finish(request):
                 raise ApiError(400, "الملف المضغوط تالف أو غير صالح")
             _, total = await asyncio.to_thread(zip_info, part)
             await check_quota(request, rec, root, total)
-            limit = None if request["admin"] else int(rec["disk_mb"] or 0) * MB
+            limit = None if request["admin"] or int(rec["disk_mb"] or 0) <= 0 else int(rec["disk_mb"]) * MB
             await asyncio.to_thread(extract_zip, part, dest_dir, limit)
             msg = f"📦 تم رفع وفك {name} ({human(total)})"
         else:
@@ -889,7 +889,9 @@ async def api_newbot(request):
         if not (low.endswith(".zip") or low.endswith(".py")):
             raise ApiError(400, "الملف يجب أن يكون .zip أو .py")
         size = part.stat().st_size
-        limit = int(pkg["disk_mb"]) * MB
+        limit = int(pkg["disk_mb"] or 0) * MB
+        if limit <= 0:
+            limit = 1 << 62   # باقة بدون حد
         folder = m.UPLOADS_DIR / secrets.token_hex(16)
         folder.mkdir(parents=True)
         if low.endswith(".zip"):
@@ -1155,7 +1157,7 @@ async def api_admin_bot(request):
         msg = "❌ تم الرفض وإرجاع النقاط"
     elif action == "limits":
         fields = {}
-        for k, lo, hi in (("ram_mb", 32, 1 << 20), ("cpu_percent", 1, 6400), ("disk_mb", 10, 1 << 22), ("duration_days", 1, 36500)):
+        for k, lo, hi in (("ram_mb", 32, 1 << 20), ("cpu_percent", 1, 6400), ("disk_mb", 0, 1 << 22), ("duration_days", 1, 36500)):
             if k in data and str(data[k]).strip() != "":
                 try:
                     v = int(data[k])
@@ -1301,7 +1303,7 @@ async def api_admin_packages(request):
             vals = (
                 str(data["name"]).strip()[:64] or "باقة",
                 max(0, int(data["price_points"])), max(1, int(data["duration_days"])),
-                max(32, int(data["ram_mb"])), max(1, int(data["cpu_percent"])), max(10, int(data["disk_mb"])),
+                max(32, int(data["ram_mb"])), max(1, int(data["cpu_percent"])), (0 if int(data["disk_mb"]) <= 0 else max(10, int(data["disk_mb"]))),
             )
         except (KeyError, TypeError, ValueError):
             raise ApiError(400, "أكمل كل الحقول بأرقام صحيحة")
